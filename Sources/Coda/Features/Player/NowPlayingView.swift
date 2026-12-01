@@ -1437,7 +1437,7 @@ private struct NowPlayingTrackInfoRow: View {
 
                     if let track = player.currentTrack {
                         if movesMoreToDeviceRow {
-                            addToPlaylistButton
+                            addToPlaylistButton(for: track)
                         }
                         favoriteButton(for: track)
                         if !movesMoreToDeviceRow || showsMoreBesideFavorite {
@@ -1479,12 +1479,12 @@ private struct NowPlayingTrackInfoRow: View {
         .accessibilityIdentifier("immersiveTrackMetadata")
     }
 
-    private var addToPlaylistButton: some View {
+    private func addToPlaylistButton(for track: Track) -> some View {
         Button {
             if let onAddToPlaylist { onAddToPlaylist() }
             else { showAddToPlaylist = true }
         } label: {
-            Image("PlaylistAdd")
+            Image(track.provider.addToPlaylistIcon)
                 .renderingMode(.template)
                 .resizable()
                 .scaledToFit()
@@ -1501,6 +1501,7 @@ private struct NowPlayingTrackInfoRow: View {
         .buttonStyle(.pressable)
         .accessibilityAddTraits((playlistPanelSelected || showAddToPlaylist) ? .isSelected : [])
         .accessibilityLabel("添加到歌单")
+        .accessibilityValue(track.provider.name)
         .accessibilityIdentifier("iPadAddToPlaylistButton")
     }
 
@@ -1513,7 +1514,7 @@ private struct NowPlayingTrackInfoRow: View {
 struct NowPlayingTrackMoreMenu: View {
     @EnvironmentObject private var player: PlayerService
     let track: Track
-    var tint: Color = .white.opacity(0.88)
+    var tint: Color = .white
     var accessibilityID = "immersiveMoreMenu"
     var showsLyricsAdjustment = true
     var showsPlaybackControls = false
@@ -1522,6 +1523,7 @@ struct NowPlayingTrackMoreMenu: View {
     var onAddToPlaylist: (() -> Void)? = nil
     var onOpenDestination: ((Destination) -> Void)? = nil
     @EnvironmentObject private var account: AccountStore
+    @ObservedObject private var mode = AggregateMode.shared
 
     #if os(macOS)
     @EnvironmentObject private var settings: SettingsManager
@@ -1529,6 +1531,16 @@ struct NowPlayingTrackMoreMenu: View {
     #endif
 
     var body: some View {
+        menu.task(id: usesPortraitStyle && player.showNowPlaying ? track.id : nil) {
+            // Skipping through songs should not search for each of them.
+            guard player.showNowPlaying, usesPortraitStyle,
+                  (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+            await PlaybackPlatforms.shared.prepare(track)
+        }
+    }
+
+    @ViewBuilder
+    private var menu: some View {
         #if os(macOS)
         Button { showsMorePopover.toggle() } label: {
             moreButtonLabel
@@ -1584,7 +1596,7 @@ struct NowPlayingTrackMoreMenu: View {
     private var moreButtonLabel: some View {
         Image(systemName: "ellipsis")
             .font(usesPortraitStyle ? .title3.weight(.semibold) : .system(size: 22, weight: .medium))
-            .foregroundStyle(usesPortraitStyle ? .white : tint)
+            .foregroundStyle(tint)
             .frame(width: usesPortraitStyle ? 40 : 44, height: usesPortraitStyle ? 40 : 44)
             .contentShape(Circle())
     }
@@ -1604,6 +1616,7 @@ struct NowPlayingTrackMoreMenu: View {
             playbackControls
             Divider()
         }
+        PlaybackPlatformMenu(track: track)
         LyricsSourceMenu()
         if showsLyricsAdjustment {
             lyricsTimingControls
@@ -1653,6 +1666,7 @@ struct NowPlayingTrackMoreMenu: View {
         #endif
 
         Divider()
+        PlaybackPlatformMenu(track: track)
         LyricsSourceMenu()
         if showsLyricsAdjustment {
             lyricsTimingControls
@@ -1937,6 +1951,39 @@ struct NowPlayingScrubber: View {
 
 // MARK: - Mini lyrics (compact now-playing)
 
+
+/// Moves the current song to another signed-in platform while aggregating.
+private struct PlaybackPlatformMenu: View {
+    let track: Track
+    @EnvironmentObject private var player: PlayerService
+    @ObservedObject private var mode = AggregateMode.shared
+    @ObservedObject private var platforms = PlaybackPlatforms.shared
+
+    var body: some View {
+        let providers = platforms.providers(for: track)
+        if providers.contains(where: { $0 != track.provider }) {
+            Menu {
+                ForEach(providers) { provider in
+                    let missing = platforms.isMissing(track, on: provider)
+                    Button {
+                        Task { await platforms.switchCurrent(track, to: provider, player: player) }
+                    } label: {
+                        if provider == track.provider {
+                            Label(provider.name, systemImage: "checkmark")
+                        } else {
+                            Text(missing ? String(localized: "\(provider.name)（暂无此歌曲）") : provider.name)
+                        }
+                    }
+                    .disabled(missing)
+                }
+            } label: {
+                Label(platforms.switchingTo == nil ? "播放平台" : "播放平台（切换中…）", systemImage: "arrow.triangle.2.circlepath")
+            }
+            .disabled(platforms.switchingTo != nil || player.currentTrack?.id != track.id)
+            .accessibilityIdentifier("playbackPlatformMenu")
+        }
+    }
+}
 
 /// Shared by the iPad/iPhone detail controls and the desktop detail menu.
 private struct LyricsSourceMenu: View {

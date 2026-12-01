@@ -73,16 +73,16 @@ struct MusicLibraryLoadingView: View {
     var scrollsHorizontally = false
     var showsHorizontalPanel = true
     var horizontalInset: CGFloat = Theme.Layout.trackListInset
-    /// Caps each horizontal column at one width on every platform.
-    var fixedColumnWidth: CGFloat?
     private var layout = MusicLibraryTrackLayout()
     @Environment(\.horizontalSizeClass) private var sizeClass
     @ScaledMetric(relativeTo: .body) private var artworkSize: CGFloat = Theme.Layout.trackArtworkSize
-    @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = Theme.Layout.trackRowHeight
+    @ScaledMetric(relativeTo: .body) private var regularRowHeight: CGFloat = Theme.Layout.trackRowHeight
+    @ScaledMetric(relativeTo: .body) private var denseRowHeight: CGFloat = Theme.Layout.denseTrackRowHeight
+    @Environment(\.denseTrackRows) private var denseRows
+    private var rowHeight: CGFloat { denseRows ? denseRowHeight : regularRowHeight }
 
     init(rowsPerColumn: Int = 6, scrollsHorizontally: Bool = false, showsHorizontalPanel: Bool = true,
-         horizontalInset: CGFloat = Theme.Layout.trackListInset, fixedColumnWidth: CGFloat? = nil) {
-        self.fixedColumnWidth = fixedColumnWidth
+         horizontalInset: CGFloat = Theme.Layout.trackListInset) {
         self.rowsPerColumn = rowsPerColumn
         self.scrollsHorizontally = scrollsHorizontally
         self.showsHorizontalPanel = showsHorizontalPanel
@@ -118,11 +118,8 @@ struct MusicLibraryLoadingView: View {
         let panelInset: CGFloat = showsHorizontalPanel ? Theme.Spacing.component : 0
         return GeometryReader { geometry in
             let available = max(1, geometry.size.width - 2 * horizontalInset)
-            let columns = !isCompact && geometry.size.width >= 700 ? 2 : 1
-            let fittedWidth = max(1, (available - CGFloat(columns - 1) * 24) / CGFloat(columns)
-                                  - (isCompact ? 20 : 0))
-            let columnWidth = fixedColumnWidth.map { max(1, min($0, available - (isCompact ? 20 : 0))) } ?? fittedWidth
-            let visibleColumns = fixedColumnWidth.map { max(1, Int(ceil(available / ($0 + 24)))) } ?? columns
+            let columnWidth = Theme.Layout.songShelfColumnWidth(available: available, peek: isCompact ? 20 : 0)
+            let visibleColumns = max(1, Int(ceil(available / (columnWidth + Theme.Spacing.group))))
             ScenePreservingScrollView(.horizontal, showsIndicators: false) {
                 LazyHGrid(rows: Array(repeating: GridItem(.fixed(rowHeight), spacing: 1), count: rowsPerColumn), spacing: Theme.Spacing.group) {
                     ForEach(0..<(rowsPerColumn * (visibleColumns + 1)), id: \.self) { _ in
@@ -140,7 +137,10 @@ struct MusicLibraryLoadingView: View {
 /// The same row geometry for initial loading and appended horizontal columns.
 private struct MusicLibraryLoadingRow: View {
     let rowHeight: CGFloat
-    @ScaledMetric(relativeTo: .body) private var artworkSize: CGFloat = Theme.Layout.trackArtworkSize
+    @ScaledMetric(relativeTo: .body) private var regularArtworkSize: CGFloat = Theme.Layout.trackArtworkSize
+    @ScaledMetric(relativeTo: .body) private var denseArtworkSize: CGFloat = Theme.Layout.denseTrackArtworkSize
+    @Environment(\.denseTrackRows) private var denseRows
+    private var artworkSize: CGFloat { denseRows ? denseArtworkSize : regularArtworkSize }
 
     var body: some View {
         HStack(spacing: Theme.Spacing.control) {
@@ -165,8 +165,6 @@ struct MusicTrackPanel: View {
     var scrollsHorizontally = false
     var horizontalRowLimit = 7
     var horizontalInset: CGFloat = Theme.Layout.trackListInset
-    /// Caps each horizontal column at one width on every platform.
-    var fixedColumnWidth: CGFloat?
     var showsHorizontalPanel = true
     var onLastTrackAppear: (() -> Void)?
     var horizontalLoading = HorizontalPageLoading()
@@ -182,6 +180,8 @@ struct MusicTrackPanel: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.musicLibraryContentWidth) private var contentWidth
     @ScaledMetric(relativeTo: .body) private var compactRowHeight: CGFloat = Theme.Layout.trackRowHeight
+    @ScaledMetric(relativeTo: .body) private var denseRowHeight: CGFloat = Theme.Layout.denseTrackRowHeight
+    @Environment(\.denseTrackRows) private var denseRows
 
     var phoneLayout = PhonePageLayout()
     private var isCompact: Bool { phoneLayout.isEnabled }
@@ -213,17 +213,15 @@ struct MusicTrackPanel: View {
     private var horizontalShelf: some View {
         let rows = min(max(1, horizontalRowLimit), tracks.count)
         #if os(iOS)
-        let rowHeight = compactRowHeight
+        let rowHeight = denseRows ? denseRowHeight : compactRowHeight
         #else
-        let rowHeight: CGFloat = 64
+        let rowHeight = denseRows ? Theme.Layout.denseTrackRowHeight : Theme.Layout.trackRowHeight
         #endif
         let panelInset: CGFloat = showsHorizontalPanel ? Theme.Spacing.component : 0
         return GeometryReader { geometry in
             let available = max(1, geometry.size.width - 2 * horizontalInset)
-            let columns = !isCompact && geometry.size.width >= 700 ? 2 : 1
             let peek: CGFloat = isCompact && tracks.count > rows ? 20 : 0
-            let fittedWidth = max(1, (available - CGFloat(columns - 1) * 24) / CGFloat(columns) - peek)
-            let columnWidth = fixedColumnWidth.map { max(1, min($0, available - peek)) } ?? fittedWidth
+            let columnWidth = Theme.Layout.songShelfColumnWidth(available: available, peek: peek)
             HorizontalPagingScrollView(itemCount: tracks.count, resetKey: tracks.first?.id,
                                        pageSize: max(1, rows) * 4, horizontalInset: horizontalInset,
                                        spacing: Theme.Spacing.group, loading: horizontalLoading) { visibleCount in
@@ -578,6 +576,10 @@ struct MusicLibraryHeader: View {
     var openDownloadTasks: (() -> Void)? = nil
     var upload: (() -> Void)? = nil
     var isUploading = false
+    /// The platform whose history is shown; nil for this device's own.
+    var historySource: Binding<MusicProvider?>? = nil
+    var historyProviders: [MusicProvider] = []
+    var clear: (() -> Void)? = nil
     let play: () -> Void
 
     @State private var searchFocused = false
@@ -612,6 +614,13 @@ struct MusicLibraryHeader: View {
 
     private var moreActions: some View {
         Group {
+            if let historySource, !historyProviders.isEmpty {
+                Picker("记录来源", selection: historySource) {
+                    Text("本地").tag(MusicProvider?.none)
+                    ForEach(historyProviders) { Text($0.name).tag(MusicProvider?.some($0)) }
+                }
+                .accessibilityIdentifier("recentsSourcePicker")
+            }
             Picker("排序方式", selection: $sort) {
                 ForEach(MusicLibrarySort.allCases, id: \.self) { order in
                     Text(LocalizedStringKey(order.rawValue)).tag(order)
@@ -627,6 +636,9 @@ struct MusicLibraryHeader: View {
                     Label("下载任务 (\(downloadTaskCount))", systemImage: "arrow.down.circle")
                 }
                 .accessibilityIdentifier("download-tasks")
+            }
+            if let clear {
+                Button(role: .destructive, action: clear) { Label("清空播放记录", systemImage: "trash") }
             }
         }
     }

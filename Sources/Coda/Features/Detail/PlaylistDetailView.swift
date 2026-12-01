@@ -82,7 +82,7 @@ struct PlaylistDetailView: View {
     /// in the tracks, rather than swapping a skeleton for a different hierarchy.
     private var displayedDetail: PlaylistDetail? {
         if model.loadedScope == account.offlineScope, var detail = model.detail {
-            if account.provider == .qq, let summary = account.createdPlaylists.first(where: { $0.id == playlistID }) {
+            if provider == .qq, let summary = account.createdPlaylists(on: .qq).first(where: { $0.id == playlistID }) {
                 detail.name = summary.name
             }
             return detail
@@ -94,9 +94,15 @@ struct PlaylistDetailView: View {
     }
 
     private var isOwnPlaylist: Bool {
+        guard provider == account.provider else {
+            return AggregateMode.shared.owns(creatorID: displayedDetail?.creator?.userId, on: provider)
+        }
         guard let userID = account.profile?.userId else { return false }
         return displayedDetail?.creator?.userId == userID
     }
+
+    /// The platform this playlist belongs to.
+    private var provider: MusicProvider { account.provider(for: playlistID) }
 
     private var isLikedPlaylist: Bool {
         isLikedList || (displayedDetail?.specialType == 5 && isOwnPlaylist)
@@ -150,7 +156,9 @@ struct PlaylistDetailView: View {
         Task {
             defer { isRenaming = false }
             do {
-                let verified = try await PlatformMusicAPI.shared.renamePlaylist(id: playlistID, name: name)
+                let verified = try await MusicProviderContext.scope(provider) {
+                    try await PlatformMusicAPI.shared.renamePlaylist(id: playlistID, name: name)
+                }
                 model.detail?.name = verified
                 ToastCenter.shared.show("歌单已重命名")
             } catch { ToastCenter.shared.show(error.localizedDescription) }
@@ -302,7 +310,7 @@ struct PlaylistDetailView: View {
         PlaylistHeader(
             artworkURL: detail.coverURL,
             title: detail.name,
-            subtitle: detail.creator?.nickname ?? account.provider.name,
+            subtitle: detail.creator?.nickname ?? provider.name,
             avatarURL: detail.creator?.avatarUrl,
             metadataText: "\(detail.trackCount) 首歌曲 · \(Formatters.playCount(detail.playCount)) 次播放",
             filter: $model.filter, searchFocused: $searchFocused
@@ -334,18 +342,18 @@ struct PlaylistDetailView: View {
                         Label("歌单简介", systemImage: "text.alignleft")
                     }
                 }
-                if isLikedPlaylist {
+                if isLikedPlaylist, provider.supports(.intelligenceList) {
                     Button(action: startHeartbeat) { Label("心动", image: "HeartPulse") }
                         .disabled(playable.isEmpty)
                 }
-            if isOwnPlaylist, !isLikedPlaylist, account.provider.supportsPlaylistRename {
+            if isOwnPlaylist, !isLikedPlaylist, provider.supportsPlaylistRename {
                 Button("重命名歌单") {
                     playlistName = detail.name
                     showRename = true
                 }
                 .disabled(isRenaming || isDeleting)
             }
-            if isOwnPlaylist, !isLikedPlaylist, account.provider.supports(.playlistDeletion) {
+            if isOwnPlaylist, !isLikedPlaylist, provider.supports(.playlistDeletion) {
                 Button("删除歌单", role: .destructive) { confirmDelete = true }
                     .disabled(isDeleting)
             }
@@ -398,10 +406,10 @@ struct PlaylistDetailView: View {
     }
 
     private func canSubscribe(_ detail: PlaylistDetail) -> Bool {
-        account.provider.supports(.playlistSubscriptions) && account.isLoggedIn && !isOwnPlaylist && !PlatformMusicAPI.shared.isQQRadio(detail.id) &&
-            (account.provider != .qishui || (detail.qishuiFeed == nil && detail.specialType != 5 &&
+        provider.supports(.playlistSubscriptions) && account.isLoggedIn(on: provider) && !isOwnPlaylist && !PlatformMusicAPI.shared.isQQRadio(detail.id) &&
+            (provider != .qishui || (detail.qishuiFeed == nil && detail.specialType != 5 &&
                 !PlatformMusicAPI.shared.isQishuiChart(detail.id))) &&
-            (account.provider != .bodian || PlatformMusicAPI.shared.isBodianCollectible(detail.id))
+            (provider != .bodian || PlatformMusicAPI.shared.isBodianCollectible(detail.id))
     }
 
     private func toggleSubscribe(_ detail: PlaylistDetail) {

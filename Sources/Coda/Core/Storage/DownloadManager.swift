@@ -313,7 +313,7 @@ final class DownloadManager: ObservableObject {
 
     @discardableResult
     func enqueue(tracks: [Track], owner: String, name: String?, quality: String, allowsMetered: Bool) async -> Bool {
-        guard MusicProviderContext.shared.current.supportsDownloads else {
+        guard tracks.allSatisfy(\.provider.supportsDownloads) else {
             errorMessage = MusicProviderError.unsupported.localizedDescription
             return false
         }

@@ -169,11 +169,19 @@ final class PanelResource<Value>: ObservableObject {
 enum SidebarResources {
     // Survives unmounting the account page, unlike its local notification state.
     static private(set) var playbackRevision = UUID()
-    static let recents = PanelResource<[RecentSongPlayRecord]>([])
+    /// Each account's history on its own platform.
+    private static var recents: [String: PanelResource<[RecentSongPlayRecord]>] = [:]
+    static func recents(_ provider: MusicProvider, userID: String) -> PanelResource<[RecentSongPlayRecord]> {
+        let key = "\(provider.rawValue):\(userID)"
+        if let resource = recents[key] { return resource }
+        let resource = PanelResource<[RecentSongPlayRecord]>([])
+        recents[key] = resource
+        return resource
+    }
     static let cloud = PanelResource<NeteaseAPI.CloudResponse?>(nil)
     static let daily = PanelResource<[Track]>([])
 
-    static func resetAccount() { recents.reset(); cloud.reset(); daily.reset() }
+    static func resetAccount() { recents.values.forEach { $0.reset() }; cloud.reset(); daily.reset() }
 
     static func libraryChanged() {
         AccountStore.shared.invalidateLibrary()
@@ -182,7 +190,7 @@ enum SidebarResources {
 
     static func playbackChanged() {
         playbackRevision = UUID()
-        recents.invalidate()
+        recents.values.forEach { $0.invalidate() }
         NotificationCenter.default.post(name: .panelDataChanged, object: nil)
     }
 

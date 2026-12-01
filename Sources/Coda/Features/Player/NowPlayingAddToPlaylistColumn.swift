@@ -29,8 +29,11 @@ struct AddToPlaylistContent: View {
     private var secondaryForeground: Color { isPlayerPanel ? .white.opacity(0.6) : .secondary }
     private var separator: Color { isPlayerPanel ? .white.opacity(0.08) : .primary.opacity(0.08) }
 
+    /// Songs can only be saved on their own platform.
+    private var provider: MusicProvider { account.provider(for: track) }
+
     private var playlists: [PlaylistSummary] {
-        account.createdPlaylists.filter {
+        account.createdPlaylists(on: provider).filter {
             query.isEmpty || $0.name.localizedStandardContains(query)
         }
     }
@@ -98,6 +101,9 @@ struct AddToPlaylistContent: View {
         .padding(.horizontal, isPlayerPanel && flushPanelEdges ? 0 : Theme.Layout.contentInset)
         .padding(.top, isPlayerPanel && flushPanelEdges ? 0 : Theme.Spacing.component)
         .padding(.bottom, isPlayerPanel && flushPanelEdges ? 0 : Theme.Spacing.small)
+        #if os(iOS)
+        .modifier(PlayerPanelKeyboardInset(enabled: isPlayerPanel))
+        #endif
         .disabled(isSaving)
         .overlay { if isSaving { ProgressView().tint(foreground) } }
         .task(id: account.authenticatedAccountID) { await loadMembership() }
@@ -223,7 +229,7 @@ struct AddToPlaylistContent: View {
     private func loadMembership() async {
         included = []
         let scope = account.offlineScope
-        for playlist in account.createdPlaylists {
+        for playlist in account.createdPlaylists(on: provider) {
             guard !Task.isCancelled, account.offlineScope == scope else { return }
             if let scope, let snapshot = await PlaylistSnapshotStore.shared.load(id: playlist.id, scope: scope),
                snapshot.detail.trackIds.contains(where: { $0.id == track.id }) {
@@ -239,7 +245,7 @@ struct AddToPlaylistContent: View {
 
     private func save(to playlist: PlaylistSummary? = nil) {
         guard !isSaving else { return }
-        guard account.isLoggedIn else {
+        guard account.isLoggedIn(on: provider) else {
             ToastCenter.shared.show("登录后即可收藏歌曲")
             return
         }
@@ -256,7 +262,9 @@ struct AddToPlaylistContent: View {
                 let id: Int
                 if let playlist { id = playlist.id }
                 else {
-                    guard let created = try await NeteaseAPI.createPlaylist(name: name, isPrivate: false) else {
+                    guard let created = try await MusicProviderContext.scope(provider, {
+                        try await NeteaseAPI.createPlaylist(name: name, isPrivate: false)
+                    }) else {
                         ToastCenter.shared.show("收藏失败：未能创建歌单")
                         return
                     }

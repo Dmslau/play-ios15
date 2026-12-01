@@ -396,7 +396,7 @@ struct TrackDownloadActions: View {
     private var job: DownloadJob? { downloads.jobsByTrackID[track.id] }
 
     var body: some View {
-        if account.provider.supportsDownloads && track.platformSong?.kugouCloud == nil { downloadBody }
+        if account.provider(for: track).supportsDownloads && track.platformSong?.kugouCloud == nil { downloadBody }
     }
 
     @ViewBuilder private var downloadBody: some View {
@@ -489,7 +489,7 @@ struct DownloadCollectionButton: View {
     }
 
     var body: some View {
-        if account.provider.supportsDownloads && !tracks.contains(where: { $0.platformSong?.kugouCloud != nil }) { downloadBody }
+        if tracks.allSatisfy({ account.provider(for: $0).supportsDownloads }) && !tracks.contains(where: { $0.platformSong?.kugouCloud != nil }) { downloadBody }
     }
 
     @ViewBuilder private var downloadBody: some View {

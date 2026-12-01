@@ -14,6 +14,7 @@ struct SidebarView: View {
 
     @EnvironmentObject private var account: AccountStore
     @ObservedObject private var accountManager = MusicAccountManager.shared
+    @ObservedObject private var aggregateMode = AggregateMode.shared
     @ScaledMetric(relativeTo: .headline) private var identityTextSize: CGFloat = 14
     @ScaledMetric(relativeTo: .title2) private var sectionTextSize: CGFloat = 20
     @State private var showNewPlaylist = false
@@ -36,14 +37,17 @@ struct SidebarView: View {
                 sectionTitle("音乐")
             }
 
-            if !account.hasAuthCookie && account.provider.supports(.downloads) {
+            if !aggregateMode.isBaseEnabled {
                 SidebarSection {
-                    row(.downloaded, title: "已下载", icon: "arrow.down.circle.fill")
+                    if account.provider.supports(.downloads) {
+                        row(.downloaded, title: "已下载", icon: "arrow.down.circle.fill")
+                    }
+                    row(.recents, title: "最近播放", icon: "clock.fill")
                 } header: {
                     sectionTitle("我的")
                 }
             }
-            if account.hasAuthCookie {
+            if aggregateMode.isBaseEnabled {
                 SidebarSection {
                     if account.provider == .netease || account.likedSongsPlaylist != nil {
                         row(.likedSongs, title: "我喜欢的音乐", icon: "heart.fill")
@@ -51,9 +55,7 @@ struct SidebarView: View {
                     if account.provider.supports(.downloads) {
                         row(.downloaded, title: "已下载", icon: "arrow.down.circle.fill")
                     }
-                    if account.provider.supports(.recentPlays) {
-                        row(.recents, title: "最近播放", icon: "clock.fill")
-                    }
+                    row(.recents, title: "最近播放", icon: "clock.fill")
                     if account.provider.supports(.collectionAlbums) || account.provider.supports(.collectionArtists) {
                         row(.collections, title: "我的收藏", icon: "star.fill")
                     }
@@ -64,14 +66,15 @@ struct SidebarView: View {
                     sectionTitle("我的")
                 }
 
-                if !account.createdPlaylists.isEmpty || account.provider.supports(.playlistCreation) {
+                let created = entries { aggregateMode.isCreated($0, on: $1) && $0.id != account.likedSongsPlaylist?.id }
+                if !created.isEmpty || account.provider.supports(.playlistCreation) {
                     SidebarSection {
-                        ForEach(account.createdPlaylists) { playlist in
-                            playlistRow(playlist).transition(playlistTransition)
+                        ForEach(created) { entry in
+                            playlistRow(entry).transition(playlistTransition)
                         }
                     } header: {
                         HStack(spacing: 4) {
-                            sectionTitle(LocalizedStringKey(account.provider.playlistSectionTitle))
+                            sectionTitle("我的歌单")
                             Spacer()
                             Button {
                                 showNewPlaylist = true
@@ -87,25 +90,40 @@ struct SidebarView: View {
                             .disabled(!account.provider.supports(.playlistCreation))
                         }
                     }
-                    .modifier(PlaylistEditAnimation(ids: account.createdPlaylists.map(\.id), owner: libraryOwner))
+                    .modifier(PlaylistEditAnimation(ids: created.map(\.id), owner: libraryOwner))
                 }
 
-                if !account.subscribedPlaylists.isEmpty {
+                let saved = entries { !aggregateMode.isCreated($0, on: $1) && $0.id != account.likedSongsPlaylist?.id }
+                if !saved.isEmpty {
                     SidebarSection {
-                        ForEach(account.subscribedPlaylists) { playlist in
-                            playlistRow(playlist).transition(playlistTransition)
+                        ForEach(saved) { entry in
+                            playlistRow(entry).transition(playlistTransition)
                         }
                     } header: {
                         sectionTitle("收藏的歌单")
                     }
-                    .modifier(PlaylistEditAnimation(ids: account.subscribedPlaylists.map(\.id), owner: libraryOwner))
+                    .modifier(PlaylistEditAnimation(ids: saved.map(\.id), owner: libraryOwner))
                 }
             }
         }
     }
 
+    private struct PlaylistEntry: Identifiable {
+        let playlist: PlaylistSummary
+        let provider: MusicProvider
+        var id: String { "\(provider.rawValue):\(playlist.id)" }
+    }
+
+    /// The enabled platforms' playlists, platform by platform.
+    private func entries(_ include: (PlaylistSummary, MusicProvider) -> Bool) -> [PlaylistEntry] {
+        aggregateMode.providers.flatMap { provider in
+            aggregateMode.playlists(of: provider).filter { include($0, provider) }
+                .map { PlaylistEntry(playlist: $0, provider: provider) }
+        }
+    }
+
     /// Whose library the sidebar shows; playlist edits animate only within one owner.
-    private var libraryOwner: String { "\(account.provider.rawValue)|\(accountManager.currentID ?? "guest")" }
+    private var libraryOwner: String { "\(aggregateMode.providers.map(\.rawValue).joined(separator: ","))|\(accountManager.currentID ?? "guest")" }
 
     private var playlistTransition: AnyTransition {
         reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top))
@@ -162,16 +180,13 @@ struct SidebarView: View {
         }
     }
 
-    /// Platforms follow accounts: switching the account switches the platform.
+    /// Opens the list of accounts to enable or disable.
     /// A popover rather than a Menu, so entries can show avatars and status dots.
     private var platformMenu: some View {
         Button { showAccountSwitcher = true } label: {
             ZStack(alignment: .leading) {
-                identityRow(currentIdentity, showsSpinner: accountManager.isSwitching, showsChevron: true)
-                    .id(libraryOwner)
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.95, anchor: .leading)))
+                identityRow
             }
-            .animation(reduceMotion ? AppAnimation.quick : AppAnimation.standard, value: libraryOwner)
                 .frame(minHeight: SidebarLayout.hitSize)
                 .contentShape(Rectangle())
                 .accessibilityElement(children: .ignore)
@@ -181,8 +196,8 @@ struct SidebarView: View {
             withAnimation(reduceMotion ? nil : AppAnimation.quick) { isHoveringIdentity = hovering }
         }
         .disabled(accountManager.isSwitching)
-        .accessibilityLabel("切换账号")
-        .accessibilityValue(Text(currentIdentity.accessibilityText))
+        .accessibilityLabel("管理启用的账号")
+        .accessibilityValue(Text("Coda，\(platformCount)"))
         .accessibilityIdentifier("sidebarPlatformMenu")
         .popover(isPresented: $showAccountSwitcher, arrowEdge: .bottom) { accountSwitcher }
         .task(id: "\(accountManager.currentID ?? "guest")|\(currentAccount?.credentials.hashValue ?? 0)") {
@@ -193,16 +208,19 @@ struct SidebarView: View {
 
     private var accountSwitcher: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(spacing: 10) {
                 ForEach(accountManager.accounts) { item in
-                    switcherRow(identity(for: item), isCurrent: accountManager.currentID == item.id) { selectAccount(item) }
+                    switcherRow(identity(for: item), isOn: aggregateMode.isUsing(item)) { toggle(item) }
                 }
-                // Platforms without any signed-in account appear inline as guest entries.
+                // Platforms without an account lead to the settings page's login cards.
                 ForEach(guestProviders) { provider in
-                    switcherRow(.guest(provider), isCurrent: accountManager.isBrowsingAsGuest(provider)) { browseAsGuest(provider) }
+                    switcherRow(.guest(provider), isOn: false) {
+                        showAccountSwitcher = false
+                        selection = .settings
+                    }
                 }
             }
-            .padding(6)
+            .padding(12)
         }
         .frame(width: 300)
         .frame(maxHeight: 460)
@@ -212,35 +230,20 @@ struct SidebarView: View {
         .modifier(PopoverOnCompact())
     }
 
-    private func switcherRow(_ identity: SidebarIdentity, isCurrent: Bool, action: @escaping () -> Void) -> some View {
-        Button {
-            showAccountSwitcher = false
-            guard !isCurrent else { return }
-            action()
-        } label: {
-            HStack(spacing: 8) {
-                identityRow(identity, showsSpinner: false)
-                Spacer(minLength: 0)
-                if isCurrent {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Theme.accent)
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .contentShape(Rectangle())
+    private func switcherRow(_ identity: SidebarIdentity, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            SwitcherCard(identity: identity, isOn: isOn)
         }
-        .buttonStyle(SwitcherRowButtonStyle(isCurrent: isCurrent))
+        .buttonStyle(SwitcherCardButtonStyle())
         .disabled(accountManager.isSwitching)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(identity.accessibilityText)
-        .accessibilityAddTraits(isCurrent ? [.isSelected] : [])
+        .accessibilityAddTraits(isOn ? [.isSelected] : [])
     }
 
     private var guestProviders: [MusicProvider] {
         let signedIn = Set(accountManager.accounts.map(\.provider))
-        return MusicProvider.allCases.filter { !signedIn.contains($0) || accountManager.isBrowsingAsGuest($0) }
+        return MusicProvider.allCases.filter { !signedIn.contains($0) }
     }
 
     private var currentAccount: MusicAccount? {
@@ -248,13 +251,15 @@ struct SidebarView: View {
         return accountManager.accounts.first { $0.id == id }
     }
 
-    private var currentIdentity: SidebarIdentity {
-        guard account.isLoggedIn else { return .guest(account.provider) }
-        if let item = currentAccount { return identity(for: item) }
-        // Signed in but not saved to the account list yet.
-        return SidebarIdentity(provider: account.provider, isGuest: false,
-                               nickname: account.profile?.nickname ?? "", avatarURL: account.profile?.avatarUrl,
-                               validity: .unknown, membership: nil, isMember: false)
+    private var platformCount: String {
+        let count = aggregateMode.providers.count
+        return count == 0 ? String(localized: "未启用平台") : String(localized: "\(count) 个平台")
+    }
+
+    private func toggle(_ item: MusicAccount) {
+        Task {
+            do { try await aggregateMode.toggle(item) } catch { ToastCenter.shared.show(error.localizedDescription) }
+        }
     }
 
     private func identity(for item: MusicAccount) -> SidebarIdentity {
@@ -264,97 +269,29 @@ struct SidebarView: View {
                         isMember: item.membership?.membership.isMember == true)
     }
 
-    /// Mirrors the settings account card, laid out horizontally:
-    /// avatar, then platform with validity dot, then nickname · membership.
-    private func identityRow(_ identity: SidebarIdentity, showsSpinner: Bool, showsChevron: Bool = false) -> some View {
+    /// The app's icon and name, then how many platforms are enabled.
+    private var identityRow: some View {
         HStack(spacing: 10) {
-            sidebarAvatar(identity)
+            AppIconImage(cornerRadius: 9)
+                .frame(width: 40, height: 40)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(identity.provider.name)
+                    Text(verbatim: "Coda")
                         .font(.system(size: identityTextSize, weight: .semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                        .truncationMode(.tail)
-                        .layoutPriority(1)
-                    Group {
-                        if showsSpinner {
-                            ProgressView().controlSize(.mini)
-                        } else if !identity.isGuest {
-                            AccountValidityBadge(status: identity.validity)
-                        }
-                    }
-                    .frame(height: 12)
-                    if showsChevron {
-                        // Same arrow and hover nudge as the main content's section headers.
-                        DisclosureChevron()
-                            .rotationEffect(.degrees(showAccountSwitcher ? 90 : 0))
-                            .offset(x: isHoveringIdentity && !showAccountSwitcher ? 2 : 0)
-                            .animation(reduceMotion ? nil : AppAnimation.snappy, value: showAccountSwitcher)
-                    }
+                    if accountManager.isSwitching { ProgressView().controlSize(.mini).frame(height: 12) }
+                    // Same arrow and hover nudge as the main content's section headers.
+                    DisclosureChevron()
+                        .rotationEffect(.degrees(showAccountSwitcher ? 90 : 0))
+                        .offset(x: isHoveringIdentity && !showAccountSwitcher ? 2 : 0)
+                        .animation(reduceMotion ? nil : AppAnimation.snappy, value: showAccountSwitcher)
                 }
-                HStack(spacing: 0) {
-                    if identity.isGuest {
-                        Text("游客").foregroundStyle(.secondary).lineLimit(1)
-                    } else {
-                        Text(identity.nickname)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        if let membership = identity.membership {
-                            Text(" · ").foregroundStyle(.tertiary)
-                            Text(membership)
-                                .foregroundStyle(identity.isMember ? Theme.accent : .secondary)
-                                .lineLimit(1)
-                                .layoutPriority(1)
-                        }
-                    }
-                }
-                .font(.caption)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func sidebarAvatar(_ identity: SidebarIdentity) -> some View {
-        if identity.isGuest {
-            ZStack {
-                Circle().strokeBorder(.secondary.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-                Image(systemName: "person.fill")
-                    .font(.system(size: 17))
-                    .foregroundStyle(.tertiary)
-            }
-            .frame(width: 40, height: 40)
-        } else {
-            CachedAsyncImage(url: identity.avatarURL.flatMap { $0.isEmpty ? nil : URL(string: $0) }) {
-                ZStack {
-                    Circle().fill(.quaternary.opacity(0.5))
-                    Text(String(identity.nickname.prefix(1)))
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(width: 40, height: 40)
-            .clipShape(Circle())
-        }
-    }
-
-    private func browseAsGuest(_ provider: MusicProvider) {
-        Task {
-            do {
-                try await accountManager.browseAsGuest(provider)
-            } catch {
-                ToastCenter.shared.show(error.localizedDescription)
-            }
-        }
-    }
-
-    private func selectAccount(_ item: MusicAccount) {
-        Task {
-            do {
-                try await accountManager.select(item)
-            } catch {
-                ToastCenter.shared.show(error.localizedDescription)
+                Text(platformCount)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
         }
     }
@@ -399,7 +336,9 @@ struct SidebarView: View {
         }
     }
 
-    private func playlistRow(_ playlist: PlaylistSummary) -> some View {
+    private func playlistRow(_ entry: PlaylistEntry) -> some View {
+        let playlist = entry.playlist
+        let provider = entry.provider
         let iconSize: CGFloat = 24
         return SidebarRow(title: Text(playlist.name), iconSize: iconSize, isSelected: selection == .playlist(playlist.id), highlight: selectionHighlight) {
             selection = .playlist(playlist.id)
@@ -407,6 +346,9 @@ struct SidebarView: View {
             PlaylistArtwork(playlist: playlist, pixelSize: 64, animated: false)
                 .frame(width: iconSize, height: iconSize)
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .overlay(alignment: .bottomTrailing) {
+                    if aggregateMode.providers.count > 1 { PlatformBadge(provider: provider, size: 12).offset(x: 4, y: 4) }
+                }
         }
         .contextMenu {
             Button("播放") {
@@ -417,7 +359,7 @@ struct SidebarView: View {
                 }
             }
             Divider()
-            if playlist.creator?.userId == account.profile?.userId, account.provider.supports(.playlistDeletion), !playlist.isLikedSongsList {
+            if aggregateMode.isCreated(playlist, on: provider), provider.supports(.playlistDeletion), !playlist.isLikedSongsList {
                 Button("删除歌单", role: .destructive) {
                     Task {
                         do {
@@ -427,7 +369,7 @@ struct SidebarView: View {
                         } catch { ToastCenter.shared.show("删除失败：\(error.localizedDescription)") }
                     }
                 }
-            } else if playlist.creator?.userId != account.profile?.userId, account.provider.supports(.playlistSubscriptions) {
+            } else if !aggregateMode.isCreated(playlist, on: provider), provider.supports(.playlistSubscriptions) {
                 Button("取消收藏") {
                     Task {
                         do {
@@ -582,6 +524,7 @@ private struct PlaylistEditAnimation<ID: Hashable>: ViewModifier {
 
 struct AccountDetailsView: View {
     @EnvironmentObject private var account: AccountStore
+    @ObservedObject private var aggregate = AggregateMode.shared
     @Environment(\.openLogin) private var openLogin
     @Environment(\.openDestination) private var openDestination
     private var layout = ProfileDetailLayout()
@@ -597,7 +540,6 @@ struct AccountDetailsView: View {
     @State private var recordError: String?
     @State private var detail: NeteaseAPI.UserDetailResponse?
     @State private var detailFailed = false
-    @State private var isLoadingCollections = true
 
     private let rankingOnly: Bool
 
@@ -605,24 +547,18 @@ struct AccountDetailsView: View {
 
     var body: some View {
         Group {
-            if let profile = account.profile {
+            if let profile = account.profile, aggregate.isBaseEnabled || rankingOnly {
                 ProfileDetailPage(artworkBackdropURL: profile.avatarUrl, usesArtworkBackdrop: true) {
                     if !rankingOnly {
                         profileHeader(profile)
                             .accessibilityIdentifier("accountPageHeader")
                     }
-                    if account.provider.supports(.playRanking) {
+                    if rankingOnly, account.provider.supports(.playRanking) {
                         rankingHeader.padding(.horizontal, layout.contentInset)
                         rankingSongs
                     }
                     if !rankingOnly {
-                        playlistSection(LocalizedStringKey(account.provider.playlistSectionTitle), section: .createdPlaylists,
-                                        playlists: account.createdPlaylists)
-                        if account.provider.supports(.playlistSubscriptions) {
-                            playlistSection("收藏的歌单", section: .subscribedPlaylists, playlists: account.subscribedPlaylists)
-                        }
-                        if account.provider.supports(.collectionAlbums) { collectedAlbumsSection }
-                        if account.provider.supports(.collectionArtists) { collectedArtistsSection }
+                        AggregateLibrarySections(sectionSpacing: layout.sectionSpacing)
                     }
                     PlayerClearanceSpacer()
                 }
@@ -644,10 +580,15 @@ struct AccountDetailsView: View {
                 }
                 #else
                 VStack(spacing: Theme.Spacing.section) {
-                    Label("登录后查看账户信息", systemImage: "person.crop.circle")
+                    Label(account.hasAuthCookie ? "启用账号后查看账户信息" : "登录后查看账户信息", systemImage: "person.crop.circle")
                         .foregroundStyle(.secondary)
-                    Button("登录\(account.provider.name)", action: openLogin)
-                        .buttonStyle(.borderedProminent)
+                    if account.hasAuthCookie {
+                        Button("前往设置启用账号") { openDestination(.sidebar(.settings)) }
+                            .buttonStyle(.borderedProminent)
+                    } else {
+                        Button("登录\(account.provider.name)", action: openLogin)
+                            .buttonStyle(.borderedProminent)
+                    }
                     if account.provider.supports(.accountSync) { SyncedLoginButtons() }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -673,9 +614,7 @@ struct AccountDetailsView: View {
             async let profile: Void = loadDetail(force: force)
             async let ranking: Void = loadRecords(force: force)
             await account.refreshLibrary(force: force)
-            isLoadingCollections = account.likedAlbums.isEmpty && account.likedArtists.isEmpty
             await account.refreshSublists(force: force)
-            isLoadingCollections = false
             _ = await (profile, ranking)
         }
     }
@@ -738,10 +677,8 @@ struct AccountDetailsView: View {
             saveAccessibilityIdentifier: "accountCloud"
         ) {
             Menu {
-                if hasProfile && account.provider.supports(.recentPlays) {
-                    Button { openDestination(.recents) } label: {
-                        Label("最近播放", systemImage: "clock.fill")
-                    }
+                Button { openDestination(.recents) } label: {
+                    Label("最近播放", systemImage: "clock.fill")
                 }
                 if hasProfile && (account.provider.supports(.collectionAlbums) || account.provider.supports(.collectionArtists)) {
                     Button { openDestination(.collections) } label: {
@@ -767,7 +704,7 @@ struct AccountDetailsView: View {
 
     @ViewBuilder
     private var listeningStatistics: some View {
-        if !account.provider.supports(.profileStatistics) { Text(account.provider.name) }
+        AggregatePlatformList()
         if let level = detail?.level {
             Text("Lv.\(level)")
         }
@@ -857,90 +794,6 @@ struct AccountDetailsView: View {
         }
     }
 
-    private func playlistSection(_ title: LocalizedStringKey, section: LibrarySection, playlists: [PlaylistSummary]) -> some View {
-        VStack(alignment: .leading, spacing: layout.sectionSpacing) {
-            SectionHeader(title: title, subtitle: "\(playlists.count)",
-                          action: accountModuleAction(.librarySection(section)))
-                .padding(.horizontal, layout.contentInset)
-            if playlists.isEmpty {
-                Text("暂无歌单")
-                    .font(Theme.Typography.secondary)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, layout.contentInset)
-                    .padding(.vertical, Theme.Spacing.control)
-            } else {
-                ProfileDetailCoverShelf(itemCount: playlists.count, resetKey: playlists.first?.id) { visibleCount in
-                    ForEach(playlists.prefix(visibleCount)) { playlist in
-                        Button {
-                            openDestination(.playlist(playlist.id))
-                        } label: {
-                            PlaylistCoverCard(playlist: playlist,
-                                              subtitle: String(localized: "\(playlist.trackCount) 首歌曲"))
-                        }
-                        .buttonStyle(.interactiveCard)
-                    }
-                }
-            }
-        }
-    }
-
-    private var collectedAlbumsSection: some View {
-        collectionSection("收藏的专辑", section: .albums, count: account.likedAlbums.count, emptyMessage: "还没有收藏专辑") { visibleCount in
-            ForEach(account.likedAlbums.prefix(visibleCount)) { album in
-                Button {
-                    openDestination(.album(album.id))
-                } label: {
-                    CoverCardBody(
-                        coverURL: album.picUrl?.resizedImageURL(384),
-                        title: album.name,
-                        subtitle: album.artistName
-                    )
-                }
-                .buttonStyle(.interactiveCard)
-            }
-        }
-    }
-
-    private var collectedArtistsSection: some View {
-        collectionSection("收藏的歌手", section: .artists, count: account.likedArtists.count, emptyMessage: "还没有收藏歌手") { visibleCount in
-            ForEach(account.likedArtists.prefix(visibleCount)) { artist in
-                Button {
-                    openDestination(.artist(artist.id))
-                } label: {
-                    ProfileDetailArtistCardBody(artist: artist)
-                }
-                .buttonStyle(.interactiveCard)
-            }
-        }
-    }
-
-    private func collectionSection<Content: View>(
-        _ title: LocalizedStringKey, section: LibrarySection, count: Int, emptyMessage: LocalizedStringKey,
-        @ViewBuilder content: @escaping (Int) -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: layout.sectionSpacing) {
-            SectionHeader(title: title, subtitle: "\(count)",
-                          action: accountModuleAction(.librarySection(section)))
-                .padding(.horizontal, layout.contentInset)
-            if count == 0 {
-                if isLoadingCollections {
-                    ProgressView()
-                        .frame(maxWidth: .infinity, minHeight: 100)
-                } else {
-                    Group {
-                        if let error = account.sublistsError { Text(error) } else { Text(emptyMessage) }
-                    }
-                        .font(Theme.Typography.secondary)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, layout.contentInset)
-                        .padding(.vertical, Theme.Spacing.control)
-                }
-            } else {
-                ProfileDetailCoverShelf(itemCount: count, content: content)
-            }
-        }
-    }
-
     @MainActor
     private func loadDetail(force: Bool = true) async {
         guard account.provider.supports(.profileStatistics), let uid = account.authenticatedAccountID else { return }
@@ -998,7 +851,7 @@ struct AccountDetailsView: View {
     }
 }
 
-/// What the sidebar shows for one account or guest platform.
+/// What the account list shows for one account or signed-out platform.
 private struct SidebarIdentity {
     let provider: MusicProvider
     let isGuest: Bool
@@ -1007,6 +860,7 @@ private struct SidebarIdentity {
     let validity: MusicAccountValidity
     let membership: String?
     let isMember: Bool
+    var title: String { provider.name }
 
     static func guest(_ provider: MusicProvider) -> SidebarIdentity {
         SidebarIdentity(provider: provider, isGuest: true, nickname: "", avatarURL: nil,
@@ -1014,22 +868,96 @@ private struct SidebarIdentity {
     }
 
     var accessibilityText: String {
-        if isGuest { return "\(provider.name)，游客" }
+        if isGuest { return "\(provider.name)，未登录" }
         return [provider.name, nickname, validity.rawValue, membership].compactMap { $0 }.joined(separator: "，")
     }
 }
 
-private struct SwitcherRowButtonStyle: ButtonStyle {
-    let isCurrent: Bool
+/// The settings account card, laid out horizontally.
+private struct SwitcherCard: View {
+    let identity: SidebarIdentity
+    let isOn: Bool
+
+    private static let avatarSize: CGFloat = 40
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 16, style: .continuous) }
+
+    private var background: MusicAccountCardBackground.Style {
+        isOn ? .flowing(identity.provider) : .muted(identity.provider)
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            avatar
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    PlatformMark(provider: identity.provider, size: 16)
+                    Text(identity.title).font(.system(size: 14, weight: .bold)).lineLimit(1)
+                }
+                HStack(spacing: 5) {
+                    if !identity.isGuest {
+                        // The white rim keeps the dot readable on any platform's color.
+                        AccountValidityBadge(status: identity.validity)
+                            .padding(2)
+                            .background(.white, in: Circle())
+                    }
+                    Text(subtitle).font(.system(size: 12)).opacity(0.95).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+            MusicAccountCardSwitchMark(isOn: isOn, size: 22)
+        }
+        .shadow(color: .black.opacity(0.12), radius: 4, y: 1)
+        .padding(.horizontal, Theme.Spacing.control)
+        .frame(maxWidth: .infinity, minHeight: 60)
+        .foregroundStyle(.white)
+        .background {
+            GeometryReader { MusicAccountCardBackground(style: background, size: $0.size) }
+        }
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
+        .contentShape(shape)
+    }
+
+    private var subtitle: String {
+        if identity.isGuest { return String(localized: "未登录") }
+        return [identity.nickname, identity.membership].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    @ViewBuilder
+    private var avatar: some View {
+        if identity.isGuest {
+            ZStack {
+                Circle().fill(.white.opacity(0.15))
+                Circle().strokeBorder(.white.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                Image(systemName: "person.fill").font(.system(size: 17)).opacity(0.85)
+            }
+            .frame(width: Self.avatarSize, height: Self.avatarSize)
+        } else {
+            CachedAsyncImage(url: identity.avatarURL.flatMap { $0.isEmpty ? nil : URL(string: $0) }) {
+                ZStack {
+                    Circle().fill(.white.opacity(0.25))
+                    Text(String(identity.nickname.prefix(1))).font(.system(size: 16, weight: .semibold))
+                }
+            }
+            .frame(width: Self.avatarSize, height: Self.avatarSize)
+            .clipShape(Circle())
+            .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1.5))
+        }
+    }
+}
+
+private struct SwitcherCardButtonStyle: ButtonStyle {
     @State private var isHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.primary.opacity(configuration.isPressed ? 0.12 : (isHovered || isCurrent) ? 0.06 : 0))
-            )
-            .onHover { isHovered = $0 }
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .scaleEffect(reduceMotion ? 1 : configuration.isPressed ? 0.98 : isHovered ? 1.015 : 1)
+            .animation(AppAnimation.spring, value: isHovered)
+            .animation(AppAnimation.spring, value: configuration.isPressed)
+            .scrollAwareHover { isHovered = $0 }
     }
 }
 

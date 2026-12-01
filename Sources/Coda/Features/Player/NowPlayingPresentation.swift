@@ -109,7 +109,9 @@ struct IOSNowPlayingPresentation<Content: View>: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .ignoresSafeArea(.keyboard, edges: UIDevice.current.userInterfaceIdiom == .pad ? .bottom : [])
+        // The panels with text fields avoid the keyboard themselves. A keyboard
+        // inset left behind by a rotation would otherwise lift the whole page.
+        .ignoresSafeArea(.keyboard, edges: .bottom)
     }
 
     /// The zoom presentation (iOS 18+) closes by its own drag; before it the

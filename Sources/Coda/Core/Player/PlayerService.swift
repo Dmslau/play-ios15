@@ -350,6 +350,7 @@ final class PlayerService: ObservableObject {
     private let historyReporter = PlaybackHistoryReporter()
     private let kugouReporter = KugouPlaybackReporter()
     private let cloudHistoryReporter = CloudHistoryReporter()
+    private let localHistory = LocalHistoryRecorder()
     private var historySession: PlaybackHistoryReporter.Session?
 
     // MARK: - Offline playback (downloads)
@@ -514,11 +515,6 @@ final class PlayerService: ObservableObject {
     func play(tracks: [Track], source: PlaySource, startAt track: Track? = nil,
               context: PlayContext? = nil) {
         guard !tracks.isEmpty else { return }
-        let provider = MusicProviderContext.shared.current
-        guard tracks.allSatisfy({ ($0.platformSong?.source.rawValue ?? "netease") == provider.rawValue }) else {
-            ToastCenter.shared.show("请先切换到歌曲所属的音乐平台")
-            return
-        }
         tracks.forEach { PlatformMusicAPI.shared.restore($0) }
         if let context { recordRecent(context) }
         isFMMode = false
@@ -542,7 +538,7 @@ final class PlayerService: ObservableObject {
     }
 
     func playQishuiScene(_ scene: QishuiListeningScene) {
-        guard MusicProviderContext.shared.current == .qishui, pendingQishuiScene != scene else { return }
+        guard pendingQishuiScene != scene else { return }
         pause()
         let outgoing = currentTrack
         let played = QishuiPlayedMedia(track: outgoing, position: progress)
@@ -571,6 +567,19 @@ final class PlayerService: ObservableObject {
         qishuiContinuation.cancel()
         pendingQishuiScene = nil
         isLoadingQishuiFeed = false
+    }
+
+    /// Swaps the current song for its version on another platform: same place in
+    /// the queue, same position in the song.
+    func continueCurrent(as track: Track) {
+        guard let current = currentTrack, current.id != track.id else { return }
+        // Every order of the queue must keep listing the same songs.
+        func replace(_ queued: Track) -> Track { queued.id == current.id ? track : queued }
+        let position = track.duration > 0 ? min(progress, max(0, track.duration - 1)) : progress
+        queue = queue.map(replace)
+        shuffledQueue = shuffledQueue.map(replace)
+        autoMixQueue = autoMixQueue.map(replace)
+        startPlaying(track, resumeAt: position)
     }
 
     func playTrack(_ track: Track) {
@@ -743,6 +752,7 @@ final class PlayerService: ObservableObject {
         cancelQishuiFeedLoad()
         qishuiFeedDrained = false
         cloudHistoryReporter.discontinuity()
+        localHistory.discontinuity()
         kugouReporter.willSeek(position: engine.position(of: activeDeck))
         let seconds = min(max(0, seconds), duration > 0 ? duration : max(0, seconds))
         // An armed/overlapping hand-over is anchored to the old timeline —
@@ -1132,10 +1142,16 @@ final class PlayerService: ObservableObject {
 
     // MARK: - Personal FM
 
-    func startFM(qqScene: QQMusicRecommendationMode? = nil) {
-        let switchesScene = qqScene?.id != qqFMSceneID
+    /// - Parameter provider: the platform to roam; defaults to the active one.
+    func startFM(provider: MusicProvider? = nil, qqScene: QQMusicRecommendationMode? = nil) {
+        let context = MusicProviderContext.shared
+        let provider = provider ?? context.current
+        let switchesProvider = context.fmProvider != provider
+        let switchesScene = qqScene?.id != qqFMSceneID || switchesProvider
         guard fmLoadID == nil, !isFMMode || !isPlaying || switchesScene else { return }
-        if MusicProviderContext.shared.current == .qq {
+        context.fmProvider = provider
+        if switchesProvider { fmUpcoming = [] }
+        if provider == .qq {
             PlatformMusicAPI.shared.resetQQFM(scene: qqScene)
             // Songs prefetched for another mode must not play in this one.
             if switchesScene { fmUpcoming = [] }
@@ -1344,10 +1360,6 @@ final class PlayerService: ObservableObject {
 
     private func startPlaying(_ track: Track,
                               localLease: OfflinePlaybackLease? = nil, resumeAt: TimeInterval = 0) {
-        guard (track.platformSong?.source.rawValue ?? "netease") == MusicProviderContext.shared.current.rawValue else {
-            ToastCenter.shared.show("请先切换到歌曲所属的音乐平台")
-            return
-        }
         fmLoadID = nil
         cancelQishuiFeedLoad()
         qishuiFeedDrained = false
@@ -1446,7 +1458,7 @@ final class PlayerService: ObservableObject {
                                official: PlaybackSourceResolver.Official? = nil,
                                onFailure: ((PlaybackFailure) -> Void)? = nil) async -> ResolvedSource? {
         let quality = SettingsManager.shared.audioQuality.rawValue
-        let isNetease = MusicProviderContext.shared.current == .netease
+        let isNetease = track.provider == .netease
         let resolution = await PlaybackSourceResolver.resolve(
             track, official: official, excluding: excludedSources, purpose: purpose)
         onFailure?(resolution.failure)
@@ -1473,7 +1485,7 @@ final class PlayerService: ObservableObject {
                                 localLease: OfflinePlaybackLease? = nil, resumeAt: TimeInterval = 0,
                                 official: PlaybackSourceResolver.Official? = nil) async {
         let resolveHighestFirst = SettingsManager.shared.alwaysHighestAudioQuality
-            && MusicProviderContext.shared.current == .netease && !usesOfflineQueue
+            && track.provider == .netease && !usesOfflineQueue
         var failure: PlaybackFailure?
         let highestSource = resolveHighestFirst
             ? await resolveSource(for: track, excluding: attemptedUnblockSources, official: official, onFailure: { failure = $0 }) : nil
@@ -3599,12 +3611,14 @@ final class PlayerService: ObservableObject {
     private func samplePlaybackReporting(position: TimeInterval, advancing: Bool) {
         kugouReporter.sample(position: position, advancing: advancing)
         cloudHistoryReporter.sample(position: position, advancing: advancing)
+        localHistory.sample(position: position, advancing: advancing)
     }
 
     /// Tell the server the track started, once per track. Called from the
     /// point playback actually begins — the cache-hit path and the streaming
     /// path both reach it, and `startPlaying` clears the flag.
     private func scrobbleStartIfNeeded(_ track: Track) {
+        localHistory.begin(track)
         if !isTrial { cloudHistoryReporter.begin(track) }
         kugouReporter.begin(track: track, position: engine.position(of: activeDeck))
         guard historySession == nil else { return }
@@ -3615,6 +3629,7 @@ final class PlayerService: ObservableObject {
 
     private func scrobbleIfNeeded(completed: Bool) {
         cloudHistoryReporter.finish()
+        localHistory.finish()
         if source.qishuiFeed != nil { qishuiContinuation.record(currentTrack, position: progress) }
         kugouReporter.finish(position: engine.position(of: activeDeck), completed: completed)
         guard let session = historySession, !scrobbled else { return }
@@ -4155,6 +4170,9 @@ final class PlayerService: ObservableObject {
             let songs = try await NeteaseAPI.cloudSongs().data?.compactMap(\.simpleSong) ?? []
             return (songs, .cloud)
         case .recents:
+            await LocalPlaybackHistory.shared.load()
+            let local = LocalPlaybackHistory.shared.tracks
+            if !local.isEmpty { return (local, .none) }
             if MusicProviderContext.shared.current == .qishui {
                 return (try await NeteaseAPI.recentSongs().map(\.song), .none)
             }
@@ -4239,6 +4257,7 @@ final class PlayerService: ObservableObject {
 
     func suspendForAccountChange() {
         cloudHistoryReporter.finish()
+        localHistory.finish()
         resolveGeneration += 1
         trackResolution?.task.cancel()
         trackResolution = nil
@@ -4284,7 +4303,6 @@ final class PlayerService: ObservableObject {
         if let session = state.session {
             do {
                 try session.validate()
-                guard (session.currentTrack.platformSong?.source.rawValue ?? "netease") == MusicProviderContext.shared.current.rawValue else { recentContexts = []; return }
                 session.queue.forEach { PlatformMusicAPI.shared.restore($0) }
                 applyPlaybackSession(session)
                 audioQualityBadgeState = state.audioQualityBadge

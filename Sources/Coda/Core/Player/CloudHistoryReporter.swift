@@ -25,7 +25,7 @@ final class CloudHistoryReporter {
     func begin(_ track: Track) {
         let context = MusicProviderContext.shared
         guard active == nil else { return }
-        switch context.current {
+        switch track.provider {
         case .qishui:
             let api = QishuiMusicAPI.shared
             guard api.isLoggedIn, let trackID = track.platformSong?.qishui?.trackID else { return }

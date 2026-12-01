@@ -116,7 +116,6 @@ enum Destination: Hashable {
     case toplists
     case newAlbums
     case recommendedArtists
-    case homeRecommendation(HomeRecommendationPage)
     case recents
     case playRanking
     case collections
@@ -125,6 +124,7 @@ enum Destination: Hashable {
     case search(String)
     case qqBrowse(QQMusicBrowseKind)
     case exploreCategory(String)
+    case aggregate(AggregatePage)
 }
 
 extension Destination {
@@ -233,8 +233,6 @@ struct DestinationsModifier: ViewModifier {
             HomeBrowseView(kind: .albums)
         case .recommendedArtists:
             HomeBrowseView(kind: .artists)
-        case .homeRecommendation(let page):
-            HomeRecommendationPageView(page: page)
         case .recents:
             RecentsView()
         case .playRanking:
@@ -251,6 +249,8 @@ struct DestinationsModifier: ViewModifier {
             QQMusicBrowseView(kind: kind)
         case .exploreCategory(let category):
             ExploreCategoryView(category: category)
+        case .aggregate(let page):
+            AggregatePageView(page: page)
         }
     }
 }

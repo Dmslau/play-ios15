@@ -26,7 +26,28 @@ final class MusicProviderContext: @unchecked Sendable {
         self.provider = provider ?? MusicProvider(rawValue: defaults.string(forKey: "music.provider") ?? "") ?? .netease
     }
     private var revision = UUID()
-    var current: MusicProvider { lock.withLock { provider } }
+    /// Aggregated loading talks to several platforms at once. Work inside a scope
+    /// reads its own platform as `current`; everything else keeps the active one.
+    @TaskLocal static var scoped: MusicProvider?
+    var current: MusicProvider { Self.scoped ?? lock.withLock { provider } }
+
+    static func scope<T>(_ provider: MusicProvider, isolation: isolated (any Actor)? = #isolation,
+                         _ operation: () async throws -> T) async rethrows -> T {
+        try await $scoped.withValue(provider, operation: operation, isolation: isolation)
+    }
+
+    private var fmSource: MusicProvider?
+    /// The platform whose personal FM is playing.
+    var fmProvider: MusicProvider? {
+        get { lock.withLock { fmSource } }
+        set { lock.withLock { fmSource = newValue } }
+    }
+    /// The platform a request for `id` must use, or nil when it is already current.
+    func route(for id: Int?) async -> MusicProvider? {
+        guard let id,
+              let owner = await PlatformMusicAPI.shared.provider(ofID: id), owner != current else { return nil }
+        return owner
+    }
     var authenticationKey: String? {
         "\(current.rawValue):\(ticket):\(current == .netease ? NeteaseClient.shared.authenticationFingerprint ?? "guest" : "platform")"
     }

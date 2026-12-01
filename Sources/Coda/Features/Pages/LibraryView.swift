@@ -6,18 +6,12 @@ struct LibraryView: View {
     @Binding var showLogin: Bool
     @Environment(\.openDestination) private var openDestination
     @EnvironmentObject private var account: AccountStore
+    @ObservedObject private var aggregate = AggregateMode.shared
     @State private var showSettings = false
-    @State private var showNewPlaylist = false
-    @State private var newPlaylistName = ""
     @StateObject private var profileDetail = PanelResource<NeteaseAPI.UserDetailResponse?>(nil)
 
     var phoneLayout = PhonePageLayout()
     private var isPhone: Bool { phoneLayout.isEnabled }
-
-    private var phoneCreatedPlaylists: [PlaylistSummary] {
-        guard let liked = account.likedSongsPlaylist else { return account.createdPlaylists }
-        return [liked] + account.createdPlaylists.filter { $0.id != liked.id }
-    }
 
     var body: some View {
         Group {
@@ -72,30 +66,12 @@ struct LibraryView: View {
                 openDestination(destination)
             })
         }
-        .alert("新建歌单", isPresented: $showNewPlaylist) {
-            TextField("歌单名称", text: $newPlaylistName)
-            Button("创建") {
-                let name = newPlaylistName.trimmingCharacters(in: .whitespaces)
-                newPlaylistName = ""
-                guard !name.isEmpty else { return }
-                Task {
-                    do {
-                        try await NeteaseAPI.createPlaylist(name: name, isPrivate: false)
-                        await account.refreshLibrary()
-                        ToastCenter.shared.show(String(localized: "歌单已创建"))
-                    } catch {
-                        ToastCenter.shared.show(error.localizedDescription)
-                    }
-                }
-            }
-            Button("取消", role: .cancel) { newPlaylistName = "" }
-        }
     }
 
     private var phonePage: some View {
         ProfileDetailPage() {
             if account.provider.supports(.accountSync) { SyncedLoginButtons() }
-            if let profile = account.profile {
+            if let profile = account.profile, aggregate.isBaseEnabled {
                 PlaylistDetailHero(
                     artworkURL: profile.avatarUrl,
                     title: profile.nickname,
@@ -117,100 +93,27 @@ struct LibraryView: View {
                     }
                 }
             }
-            if account.hasAuthCookie {
-                HStack {
-                    SectionHeader(title: LocalizedStringKey(account.provider.playlistSectionTitle), action: {
-                        openDestination(.librarySection(.createdPlaylists))
-                    })
-                    Spacer()
-                    Button { showNewPlaylist = true } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 13, weight: .semibold))
-                            .frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("新建歌单")
-                    .disabled(!account.provider.supports(.playlistCreation))
-                }
-                .padding(.horizontal, 16)
-                playlistShelf(phoneCreatedPlaylists)
-                if account.provider.supports(.playlistSubscriptions) || !account.subscribedPlaylists.isEmpty {
-                    SectionHeader(title: "收藏的歌单", action: {
-                        openDestination(.librarySection(.subscribedPlaylists))
-                    }).padding(.horizontal, 16)
-                    if account.subscribedPlaylists.isEmpty {
-                        emptyNote("暂无收藏歌单").padding(.horizontal, 16)
-                    } else {
-                        playlistShelf(account.subscribedPlaylists)
-                    }
-                }
-                if account.provider.supports(.collectionAlbums) || !account.likedAlbums.isEmpty {
-                    SectionHeader(title: "收藏的专辑", action: {
-                        openDestination(.librarySection(.albums))
-                    }).padding(.horizontal, 16)
-                    if account.likedAlbums.isEmpty {
-                        emptyNote(collectionEmptyMessage("还没有收藏专辑")).padding(.horizontal, 16)
-                    } else {
-                    ProfileDetailCoverShelf(itemCount: account.likedAlbums.count, resetKey: account.likedAlbums.first?.id) { visibleCount in
-                        ForEach(account.likedAlbums.prefix(visibleCount)) { album in
-                            NavigationLink(value: Destination.album(album.id)) {
-                                CoverCardBody(coverURL: album.picUrl?.resizedImageURL(384),
-                                              title: album.name, subtitle: album.artistName)
-                            }
-                            .buttonStyle(.interactiveCard)
-                        }
-                    }
-                    }
-                }
-                if account.provider.supports(.collectionArtists) || !account.likedArtists.isEmpty {
-                    SectionHeader(title: "收藏的歌手", action: {
-                        openDestination(.librarySection(.artists))
-                    }).padding(.horizontal, 16)
-                    if account.likedArtists.isEmpty {
-                        emptyNote(collectionEmptyMessage("还没有收藏歌手")).padding(.horizontal, 16)
-                    } else {
-                    ProfileDetailCoverShelf(itemCount: account.likedArtists.count, resetKey: account.likedArtists.first?.id) { visibleCount in
-                        ForEach(account.likedArtists.prefix(visibleCount)) { artist in
-                            NavigationLink(value: Destination.artist(artist.id)) {
-                                ProfileDetailArtistCardBody(artist: artist)
-                            }
-                            .buttonStyle(.interactiveCard)
-                        }
-                    }
-                    }
-                }
-            }
+            if !aggregate.providers.isEmpty { AggregateLibrarySections() }
             PlayerClearanceSpacer()
         }
     }
 
     private var profileSubtitle: String {
-        if account.provider.supports(.profileStatistics) {
-            return "Lv.\(profileDetail.value?.level.map(String.init) ?? "—") · 累计听歌 \(profileDetail.value?.listenSongs?.formatted() ?? "—") 首"
-        }
-        return account.provider.name
+        aggregate.providers.map(\.shortName).joined(separator: " · ")
     }
 
     private var profileMetadata: String {
-        if account.provider.supports(.profileStatistics) {
-            return "\(profileDetail.value?.profile?.follows?.formatted() ?? "—") 关注 · \(profileDetail.value?.profile?.followeds?.formatted() ?? "—") 粉丝 · \(profileDetail.value?.profile?.playlistCount?.formatted() ?? "—") 歌单"
-        }
-        return String(localized: "\(account.userPlaylists.count) 个歌单")
+        let count = aggregate.providers.reduce(0) { $0 + aggregate.playlists(of: $1).count }
+        return String(localized: "聚合 \(aggregate.providers.count) 个平台 · \(count) 个歌单")
     }
 
     private var profileActions: some View {
-        let hasHistory = account.provider.supports(.recentPlays)
-        return PlaylistPrimaryActions(
+        PlaylistPrimaryActions(
             isSaved: false, canSave: account.provider.supports(.cloud),
-            canPlay: hasHistory || account.likedSongsPlaylist != nil || !account.hasAuthCookie, isSaving: false,
+            canPlay: true, isSaving: false,
             onToggleSaved: { openPhoneShortcut(.cloud) },
-            onPlayAll: {
-                if hasHistory { openPhoneShortcut(.recents) }
-                else if let liked = account.likedSongsPlaylist { openPhoneShortcut(.playlist(liked.id)) }
-                else { showLogin = true }
-            },
-            leadingIcon: "icloud.fill", primaryTitle: hasHistory ? "最近" : "我喜欢的音乐",
-            primaryIcon: hasHistory ? "clock.fill" : "heart.fill",
+            onPlayAll: { openPhoneShortcut(.recents, requiresLogin: false) },
+            leadingIcon: "icloud.fill", primaryTitle: "最近", primaryIcon: "clock.fill",
             showsSaveButton: account.provider.supports(.cloud),
             saveAccessibilityLabel: String(localized: "云盘"),
             saveAccessibilityIdentifier: "profileCloud"
@@ -233,7 +136,7 @@ struct LibraryView: View {
             // Profile / Login header
             Section {
                 if account.provider.supports(.accountSync) { SyncedLoginButtons() }
-                if let profile = account.profile {
+                if let profile = account.profile, aggregate.isBaseEnabled {
                     profileHeader(profile)
                         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 16, trailing: 0))
                         .listRowBackground(Color.clear)
@@ -263,100 +166,12 @@ struct LibraryView: View {
                 }
             }
 
-            if account.hasAuthCookie {
-                Section("我的音乐") {
-                    if let liked = account.likedSongsPlaylist {
-                        NavigationLink(value: Destination.playlist(liked.id)) {
-                            Label("我喜欢的音乐", systemImage: "heart.fill")
-                                .foregroundStyle(Theme.accent)
-                        }
-                    }
-                }
-            }
-
-            if account.hasAuthCookie {
-                if !account.createdPlaylists.isEmpty || account.provider.supports(.playlistCreation) {
-                    Section {
-                        if account.createdPlaylists.isEmpty {
-                            Text("还没有创建歌单").foregroundStyle(.secondary)
-                        } else {
-                            playlistShelf(account.createdPlaylists)
-                        }
-                    } header: {
-                        HStack {
-                            SectionHeader(title: LocalizedStringKey(account.provider.playlistSectionTitle), action: {
-                        openDestination(.librarySection(.createdPlaylists))
-                    })
-                            Spacer()
-                            Button {
-                                showNewPlaylist = true
-                            } label: {
-                                Image(systemName: "plus")
-                                    .font(.system(size: 13, weight: .semibold))
-                            }
-                            .accessibilityLabel("新建歌单")
-                            .disabled(!account.provider.supports(.playlistCreation))
-                        }
-                    }
-                }
-
-                if account.provider.supports(.playlistSubscriptions) || !account.subscribedPlaylists.isEmpty {
-                    Section {
-                        if account.subscribedPlaylists.isEmpty {
-                            emptyNote("暂无收藏歌单")
-                        } else {
-                            playlistShelf(account.subscribedPlaylists)
-                        }
-                    } header: {
-                        SectionHeader(title: "收藏的歌单", action: {
-                        openDestination(.librarySection(.subscribedPlaylists))
-                    })
-                    }
-                }
-
-                if isPhone {
-                    if account.provider.supports(.collectionAlbums) || !account.likedAlbums.isEmpty {
-                        Section {
-                            if account.likedAlbums.isEmpty {
-                                emptyNote(collectionEmptyMessage("还没有收藏专辑"))
-                            } else {
-                            collectionShelf(count: account.likedAlbums.count) { visibleCount in
-                                ForEach(account.likedAlbums.prefix(visibleCount)) { album in
-                                    NavigationLink(value: Destination.album(album.id)) {
-                                        CoverCardBody(coverURL: album.picUrl?.resizedImageURL(384),
-                                                      title: album.name, subtitle: album.artistName)
-                                    }
-                                    .buttonStyle(.interactiveCard)
-                                }
-                            }
-                            }
-                        } header: {
-                            SectionHeader(title: "收藏的专辑", action: {
-                        openDestination(.librarySection(.albums))
-                    })
-                        }
-                    }
-
-                    if account.provider.supports(.collectionArtists) || !account.likedArtists.isEmpty {
-                        Section {
-                            if account.likedArtists.isEmpty {
-                                emptyNote(collectionEmptyMessage("还没有收藏歌手"))
-                            } else {
-                            collectionShelf(count: account.likedArtists.count) { visibleCount in
-                                ForEach(account.likedArtists.prefix(visibleCount)) { artist in
-                                    NavigationLink(value: Destination.artist(artist.id)) {
-                                        ProfileDetailArtistCardBody(artist: artist)
-                                    }
-                                    .buttonStyle(.interactiveCard)
-                                }
-                            }
-                            }
-                        } header: {
-                            SectionHeader(title: "收藏的歌手", action: {
-                        openDestination(.librarySection(.artists))
-                    })
-                        }
-                    }
+            if !aggregate.providers.isEmpty {
+                Section {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.section) { AggregateLibrarySections() }
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 }
             }
 
@@ -365,48 +180,6 @@ struct LibraryView: View {
                     .listRowBackground(Color.clear)
             }
         }
-    }
-
-    /// A load failure (such as an expired login) replaces the plain empty message.
-    private func collectionEmptyMessage(_ empty: String.LocalizationValue) -> String {
-        account.sublistsError ?? String(localized: empty)
-    }
-
-    private func emptyNote(_ text: String) -> some View {
-        Text(text)
-            .font(Theme.Typography.secondary)
-            .foregroundStyle(.secondary)
-            .padding(.vertical, Theme.Spacing.control)
-    }
-
-    private func emptyNote(_ text: LocalizedStringKey) -> some View {
-        Text(text)
-            .font(Theme.Typography.secondary)
-            .foregroundStyle(.secondary)
-            .padding(.vertical, Theme.Spacing.control)
-    }
-
-    private func collectionShelf<Content: View>(count: Int, @ViewBuilder content: @escaping (Int) -> Content) -> some View {
-        ProfileDetailCoverShelf(itemCount: count, content: content)
-            .padding(.vertical, 8)
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-    }
-
-    private func playlistShelf(_ playlists: [PlaylistSummary]) -> some View {
-        ProfileDetailCoverShelf(itemCount: playlists.count, resetKey: playlists.first?.id) { visibleCount in
-            ForEach(playlists.prefix(visibleCount)) { playlist in
-                NavigationLink(value: Destination.playlist(playlist.id)) {
-                    PlaylistCoverCard(playlist: playlist, subtitle: "\(playlist.trackCount) 首")
-                }
-                .buttonStyle(.interactiveCard)
-            }
-        }
-        .padding(.vertical, 8)
-        .listRowInsets(EdgeInsets())
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
     }
 
     private func profileHeader(_ profile: UserProfile) -> some View {
@@ -484,7 +257,7 @@ struct LibraryView: View {
         if account.provider.supports(.profileStatistics) {
             Text("Lv.\(profileDetail.value?.level.map(String.init) ?? "—")")
             Text("累计听歌 \(profileDetail.value?.listenSongs?.formatted() ?? "—") 首")
-        } else { Text(account.provider.name) }
+        } else { AggregatePlatformList() }
     }
 
 }

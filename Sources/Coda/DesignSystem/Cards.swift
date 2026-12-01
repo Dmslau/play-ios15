@@ -63,13 +63,14 @@ struct PlaylistCoverCard: View {
     var subtitle: String?
     var size: CGFloat = Theme.Layout.cardSize
     var cornerRadius: CGFloat = Theme.Radius.cover
+    var badge: MusicProvider?
     var onPlay: (() -> Void)?
 
     var body: some View {
         CoverCardBody(coverURL: playlist.coverURL?.resizedImageURL(384),
                       playlistID: playlist.id, title: playlist.name, subtitle: subtitle,
                       playCount: playlist.playCount, size: size, cornerRadius: cornerRadius,
-                      reservesTitleSpace: true, onPlay: onPlay)
+                      reservesTitleSpace: true, badge: badge, onPlay: onPlay)
     }
 }
 

@@ -816,7 +816,7 @@ struct QishuiMusicTests {
     }
     @Test func capabilitiesHideUnsupportedNavigationAndMutations() {
         #expect(MusicProvider.qishui.homeDiscoverySlots == [.radios])
-        #expect(MusicProvider.qishui.exploreCategories == ["全部", "推荐歌单"])
+        #expect(ExploreCategory.all(of: [.qishui]).map(\.title) == ["推荐歌单"])
         #expect(SearchViewModel.supports(.playlists, provider: .qishui))
         #expect(SearchViewModel.supports(.artists, provider: .qishui))
         #expect(SearchViewModel.supports(.albums, provider: .qishui))

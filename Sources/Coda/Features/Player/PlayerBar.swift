@@ -279,7 +279,7 @@ private struct PlayerFavoriteButtonBody: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.pressable)
-        .disabled(trackID == nil || !account.provider.supportsFavoriteChanges)
+        .disabled(trackID == nil || !account.provider(for: trackID).supportsFavoriteChanges)
         .accessibilityLabel(liked ? "取消喜欢" : "喜欢")
         .accessibilityValue(liked ? "已喜欢" : "未喜欢")
         .help(liked ? String(localized: "取消喜欢") : String(localized: "喜欢"))

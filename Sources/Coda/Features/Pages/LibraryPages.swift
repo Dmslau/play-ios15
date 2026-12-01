@@ -3,58 +3,83 @@ import UniformTypeIdentifiers
 
 // MARK: - 最近播放
 
+/// What this device played on every platform, beside each platform's own history.
 struct RecentsView: View {
-    @ObservedObject private var resource = SidebarResources.recents
-    private var records: [RecentSongPlayRecord] { resource.value }
+    @EnvironmentObject private var account: AccountStore
+    @ObservedObject private var mode = AggregateMode.shared
+    @State private var selection: MusicProvider?
+
+    private var providers: [MusicProvider] { mode.providers.filter { $0.supports(.recentPlays) } }
+
+    var body: some View {
+        // A platform switched off meanwhile falls back to this device's history.
+        let provider = selection.flatMap { providers.contains($0) ? $0 : nil }
+        let userID = provider.flatMap { mode.userID(of: $0) } ?? ""
+        RecentsList(provider: provider, userID: userID, providers: providers, selection: $selection,
+                    resource: SidebarResources.recents(provider ?? account.provider, userID: userID))
+    }
+}
+
+private struct RecentsList: View {
+    /// Nil for the songs played on this device.
+    let provider: MusicProvider?
+    let userID: String
+    let providers: [MusicProvider]
+    @Binding var selection: MusicProvider?
+    @ObservedObject var resource: PanelResource<[RecentSongPlayRecord]>
+    @ObservedObject private var local = LocalPlaybackHistory.shared
     @State private var filter = ""
     @State private var sort: MusicLibrarySort = .original
-    private var isLoading: Bool { resource.isLoading }
-    private var loadFailed: Bool { resource.error != nil }
-
-    @EnvironmentObject private var account: AccountStore
+    @State private var confirmsClear = false
     private var trackLayout = MusicLibraryTrackLayout()
     private let player = PlayerService.shared
+
+    init(provider: MusicProvider?, userID: String, providers: [MusicProvider], selection: Binding<MusicProvider?>,
+         resource: PanelResource<[RecentSongPlayRecord]>) {
+        self.provider = provider
+        self.userID = userID
+        self.providers = providers
+        _selection = selection
+        self.resource = resource
+    }
+
+    private var records: [RecentSongPlayRecord] { provider == nil ? local.records : resource.value }
+    private var isLoading: Bool { provider == nil ? !local.isLoaded : resource.isLoading }
+    private var error: String? { provider == nil ? nil : resource.error }
 
     private var displayedRecords: [RecentSongPlayRecord] {
         let ids = Dictionary(sort.tracks(records.map(\.song), matching: filter).enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
         return records.filter { ids[$0.song.id] != nil }.sorted { ids[$0.song.id]! < ids[$1.song.id]! }
     }
 
+    /// Marks each song with its platform where several are listed together.
+    private var platforms: [Int: [AggregateSearch.Hit<Track>]] {
+        guard provider == nil else { return [:] }
+        return Dictionary(records.map { ($0.song.id, [.init(provider: $0.song.provider, item: $0.song)]) },
+                          uniquingKeysWith: { first, _ in first })
+    }
+
     var body: some View {
-        TrackListScrollView(trackIDs: displayedRecords.map { $0.song.id }, style: .compact, spacing: Theme.Spacing.component) {
+        let displayed = displayedRecords
+        TrackListScrollView(trackIDs: displayed.map { $0.song.id }, style: .compact, spacing: Theme.Spacing.component) {
             VStack(alignment: .leading, spacing: Theme.Spacing.component) {
-                if isLoading && records.isEmpty {
+                // A platform still loading keeps its header, so another can be chosen.
+                if provider == nil && isLoading && records.isEmpty {
                     MusicLibraryHeaderSkeleton(showsSaveButton: false)
-                } else if trackLayout.usesPanel {
-                    MusicLibraryHeader(title: String(localized: "最近播放"), icon: "clock.fill",
-                                       tracks: records.map(\.song), filter: $filter, sort: $sort) {
-                        player.play(tracks: displayedRecords.map(\.song), source: .none, context: .recents)
-                    }
                 } else {
-                HStack {
-                    Spacer()
-
-                    Button {
-                        player.play(tracks: records.map(\.song), source: .none, context: .recents)
-                    } label: {
-                        Label("播放全部", systemImage: "play.fill")
-                            .font(Theme.Typography.body.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, Theme.Spacing.component)
-                            .padding(.vertical, Theme.Spacing.small)
-                            .background(Theme.accentGradient, in: Capsule())
+                    MusicLibraryHeader(title: String(localized: "最近播放"), icon: "clock.fill",
+                                       tracks: records.map(\.song),
+                                       subtitle: provider?.name ?? String(localized: "本地"),
+                                       filter: $filter, sort: $sort,
+                                       historySource: $selection, historyProviders: providers,
+                                       clear: provider == nil && !records.isEmpty ? { confirmsClear = true } : nil) {
+                        player.play(tracks: displayed.map(\.song), source: .none, context: .recents)
                     }
-                    .buttonStyle(.pressable)
-                    .disabled(records.isEmpty)
-                }
-                .padding(.horizontal, Theme.Layout.contentInset)
-                .pageHeaderTopPadding(Theme.Spacing.control)
-
                 }
 
                 if isLoading && records.isEmpty {
                     MusicLibraryLoadingView()
-                } else if loadFailed && records.isEmpty {
+                } else if error != nil && records.isEmpty {
                     VStack(spacing: Theme.Spacing.control) {
                         EmptyStateView(icon: "wifi.exclamationmark", title: "最近播放加载失败")
                         Button("重试") { Task { await load() } }
@@ -67,40 +92,42 @@ struct RecentsView: View {
                 }
             }
         } rows: { layout in
-            recordList(layout: layout)
+            TrackListView(
+                tracks: displayed.map(\.song),
+                rowIDs: displayed.map(\.id),
+                style: trackLayout.usesPanel ? .likedMusic : .compact,
+                showsLikeButton: !trackLayout.usesPanel,
+                showsAlbumSubtitle: trackLayout.usesPanel,
+                columns: trackLayout.columns,
+                context: .recents,
+                layout: layout)
                 .musicLibraryTrackPanel(trackLayout.usesPanel)
         } footer: {
             PlayerClearanceSpacer()
         }
+        .environment(\.trackVersions, platforms)
         .loadingCrossfade(isLoading && records.isEmpty)
         .musicLibraryArtworkBackground(records.first?.song.album.picUrl)
         .musicLibraryNavigationTitle(String(localized: "最近播放"), enabled: trackLayout.usesPanel)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .panelRefresh(key: "recents") { await load(force: $0) }
+        .panelRefresh(key: "recents:\(provider?.rawValue ?? "local"):\(userID)") { await load(force: $0) }
+        .alert("清空本地播放记录？", isPresented: $confirmsClear) {
+            Button("清空", role: .destructive) { local.clear() }
+            Button("取消", role: .cancel) {}
+        } message: { Text("各音乐平台账号中的播放记录不受影响。") }
         .safeAreaInset(edge: .top) {
-            PanelRefreshFailure(message: records.isEmpty ? nil : resource.error) { Task { await load() } }
+            PanelRefreshFailure(message: records.isEmpty ? nil : error) { Task { await load() } }
         }
     }
 
-    private func recordList(layout: TrackListView.Layout) -> some View {
-        let displayed = displayedRecords
-        return TrackListView(
-            tracks: displayed.map(\.song),
-            rowIDs: displayed.map(\.id),
-            style: trackLayout.usesPanel ? .likedMusic : .compact,
-            showsLikeButton: !trackLayout.usesPanel,
-            showsAlbumSubtitle: trackLayout.usesPanel,
-            columns: trackLayout.columns,
-            context: .recents,
-            layout: layout)
-    }
-
     private func load(force: Bool = true) async {
+        guard let provider else { return await local.load() }
         await resource.load(lifetime: 60, force: force) {
-            guard account.isLoggedIn else { throw NeteaseAPIError.needLogin }
-            return try await NeteaseAPI.recentSongs(limit: account.provider == .kugou ? 500 : 100)
+            try await MusicProviderContext.scope(provider) {
+                try await NeteaseAPI.recentSongs(limit: provider == .kugou ? 500 : 100)
+            }
         }
     }
 }

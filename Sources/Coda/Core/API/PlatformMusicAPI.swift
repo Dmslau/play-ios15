@@ -71,6 +71,15 @@ final class PlatformMusicAPI {
     }
     var provider: MusicProvider { MusicProviderContext.shared.current }
     private func source(_ source: ProviderSongSource) -> MusicProvider { MusicProvider(rawValue: source.rawValue) ?? .netease }
+    /// The platform that issued an ID. NetEase IDs are positive; the others are hashed
+    /// to negative IDs and recorded in the catalog.
+    func provider(ofID id: Int) -> MusicProvider? {
+        if id > 0 { return .netease }
+        guard id < 0 else { return nil }
+        let origin = catalog.songs[id]?.source ?? catalog.playlists[id]?.source
+            ?? catalog.albums[id]?.source ?? catalog.artists[id]?.source
+        return origin.map(source)
+    }
     private func persist() {
         saveAfter = .now + .milliseconds(500)
         guard saveTask == nil else { return }
@@ -378,7 +387,7 @@ final class PlatformMusicAPI {
                     if metadata.qishui?.type == 0 { metadata.qishui = reference }
                     item = metadata
                 }
-                item.isSubscribed = AccountStore.shared.subscribedPlaylists.contains { $0.id == id }
+                item.isSubscribed = AccountStore.shared.isSubscribed(playlistID: id)
             }
         } else if provider == .bodian {
             guard let reference = item.bodian else { throw MusicProviderError.missingTrack }
@@ -399,7 +408,7 @@ final class PlatformMusicAPI {
                 metadata.isOwned = item.isOwned
                 item = metadata
             }
-            item.isSubscribed = AccountStore.shared.subscribedPlaylists.contains { $0.id == id }
+            item.isSubscribed = AccountStore.shared.isSubscribed(playlistID: id)
             }
         } else if catalog.charts.contains(id) {
             songs = try await (provider == .qq ? QQMusicAPI.shared.topListSongs(topid: item.id, limit: 100) : KugouMusicAPI.shared.rankSongs(rankID: item.id))
@@ -429,12 +438,15 @@ final class PlatformMusicAPI {
     }
 
     func restoredPlaySource(_ source: PlaySource) -> PlaySource {
-        guard provider == .qishui, case .playlist(let id) = source,
+        guard case .playlist(let id) = source,
               let reference = catalog.playlists[id]?.qishui, let radio = reference.radio else { return source }
         return .qishuiFeed(QishuiMusicAPI.shared.feedState(.radio(id: reference.playlistID, radio)), playlistID: id)
     }
 
     func isQQRadio(_ id: Int) -> Bool { catalog.playlists[id]?.isQQRadio == true }
+
+    /// 「潮趣日推」, the same songs as Bodian's daily recommendations.
+    func isBodianDaily(_ id: Int) -> Bool { catalog.playlists[id]?.bodian?.aiIndex == 0 }
 
     /// Charts, AI playlists and 「我喜欢」 cannot be saved to the library.
     func isBodianCollectible(_ id: Int) -> Bool {

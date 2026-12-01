@@ -12,27 +12,33 @@ final class MusicAccountsPresentation: ObservableObject {
 
 struct MusicAccountsSection: View {
     @ObservedObject private var manager = MusicAccountManager.shared
+    @ObservedObject private var aggregate = AggregateMode.shared
     @ObservedObject var presentation: MusicAccountsPresentation
 
     var body: some View {
-        Section("账号管理") {
+        Section {
             // Shared scrolling keeps iPadOS 16 finger taps on the cards and
             // their remove buttons near the row's top and bottom edges.
             ScenePreservingScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 12) {
+                HStack(alignment: .top, spacing: 16) {
                     ForEach(manager.accounts) { item in accountCard(item) }
                     ForEach(guestProviders) { provider in guestCard(provider) }
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.vertical, 16)
             }
             .listRowInsets(EdgeInsets())
+            #if os(macOS)
+            // The page form pads its rows by 12; cards scroll to the section's edges, not past them.
+            .padding(.horizontal, -12)
+            .mask(Rectangle().padding(.horizontal, -12))
+            #endif
             .accessibilityIdentifier("musicAccountCards")
             .disabled(manager.isSwitching)
             Menu {
                 ForEach(MusicProvider.allCases) { provider in
                     Button(provider.name) {
-                        // Scanning adds the account to the list; the active platform stays as is.
+                        // Scanning adds the account to the list; the enabled ones stay as they are.
                         presentation.addingProvider = provider
                     }
                 }
@@ -54,14 +60,22 @@ struct MusicAccountsSection: View {
             Button {
                 do {
                     let count = try manager.importLoginData(Platform.pasteboardString ?? "")
-                    ToastCenter.shared.show(count > 0 ? "已导入 \(count) 个账号，可在列表中切换" : "当前账号已登录，无需重复导入")
+                    Task {
+                        if !AccountStore.shared.hasAuthCookie { await aggregate.adoptBase() }
+                        await aggregate.refresh(force: true)
+                    }
+                    ToastCenter.shared.show(count > 0 ? "已导入 \(count) 个账号，可在列表中启用" : "当前账号已登录，无需重复导入")
                 } catch { presentation.errorMessage = error.localizedDescription }
             } label: {
                 actionLabel("从剪贴板导入登录数据", systemImage: "square.and.arrow.down")
             }
             .modifier(AccountActionStyle())
             .disabled(manager.isSwitching)
-            if manager.isSwitching { ProgressView("正在切换账号…") }
+            if manager.isSwitching { ProgressView("正在更新账号…") }
+        } header: {
+            Text("账号管理")
+        } footer: {
+            Text("轻点卡片启用或关闭账号，启用的账号会聚合歌单与首页推荐；每个平台同时启用一个账号。长按或右键点按可移除账号。")
         }
         .task(id: "\(manager.currentID ?? "guest")|\(manager.accounts.map { "\($0.id):\($0.credentials.hashValue)" }.sorted().joined(separator: "|"))") {
             do { try manager.rememberCurrent() } catch { presentation.errorMessage = error.localizedDescription }
@@ -69,122 +83,82 @@ struct MusicAccountsSection: View {
         }
     }
     private func accountCard(_ item: MusicAccount) -> some View {
-        let isCurrent = manager.currentID == item.id
-        return VStack(spacing: 8) {
+        let isOn = aggregate.isUsing(item)
+        let isBase = isOn && manager.currentID == item.id
+        return MusicAccountCard(background: isOn ? .flowing(item.provider) : .muted(item.provider), isOn: isOn) {
+            MusicAccountCardMark(provider: item.provider)
+        } center: {
             CachedAsyncImage(url: item.avatarURL.flatMap(URL.init(string:))) {
                 ZStack {
-                    Circle().fill(.quaternary.opacity(0.5))
+                    Circle().fill(.white.opacity(0.25))
                     Text(String(item.nickname.prefix(1)))
                         .font(.system(size: 28, weight: .semibold))
-                        .foregroundStyle(.secondary)
                 }
             }
-            .frame(width: 72, height: 72)
+            .frame(width: MusicAccountCardLayout.avatarSize, height: MusicAccountCardLayout.avatarSize)
             .clipShape(Circle())
-            .overlay(Circle().strokeBorder(isCurrent ? Theme.accent : .clear, lineWidth: 2))
-            .overlay(alignment: .bottomTrailing) {
-                if isCurrent {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 20))
-                        .foregroundStyle(.white, Theme.accent)
+            .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 2))
+            .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
+        } footer: {
+            HStack(spacing: 5) {
+                // The white rim keeps the dot readable on any platform's color.
+                AccountValidityBadge(status: manager.validity(for: item))
+                    .padding(2)
+                    .background(.white, in: Circle())
+                Text(isBase ? membershipTitle(item) + String(localized: " · 主账号") : membershipTitle(item)).font(.system(size: 12)).opacity(0.95).lineLimit(1)
+            }
+            Text(item.nickname).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+        }
+        .onTapGesture { toggle(item) }
+        .contextMenu {
+            Button(isOn ? "关闭账号" : "启用账号", systemImage: isOn ? "minus" : "checkmark") { toggle(item) }
+            if isOn, !isBase {
+                // Cloud, recents and downloads belong to one account.
+                Button("设为主账号", systemImage: "person.crop.circle.badge.checkmark") {
+                    Task { await perform { try await aggregate.setBase(item) } }
                 }
             }
-            .padding(.top, 4)
-            Text(item.nickname).font(.subheadline.weight(.semibold)).lineLimit(1)
-            Text(item.provider.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            Text(membershipTitle(item))
-                .font(.caption)
-                .foregroundStyle(item.membership?.membership.isMember == true ? Theme.accent : .secondary)
-                .lineLimit(1)
-        }
-        .padding(.bottom, 4)
-        .padding(12)
-        .frame(width: 132)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.quaternary.opacity(isCurrent ? 0.9 : 0.5)))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(isCurrent ? Theme.accent.opacity(0.6) : .clear, lineWidth: 1))
-        .overlay(alignment: .topLeading) {
-            AccountValidityBadge(status: manager.validity(for: item)).padding(12)
-        }
-        .overlay(alignment: .topTrailing) {
-            Button(role: .destructive) { presentation.pendingRemoval = item } label: {
-                Image(systemName: "minus.circle.fill").font(.system(size: 18)).foregroundStyle(.secondary)
-            }
-            .buttonStyle(.borderless)
-            .padding(8)
-            .accessibilityLabel("移除\(item.nickname)")
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .onTapGesture {
-            guard !isCurrent else { return }
-            Task { await perform { try await manager.select(item) } }
-        }
-        .contextMenu {
-            if !isCurrent { Button("切换到此账号", systemImage: "arrow.left.arrow.right") { Task { await perform { try await manager.select(item) } } } }
             Button("移除账号", systemImage: "minus.circle", role: .destructive) { presentation.pendingRemoval = item }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(isCurrent ? [.isSelected] : [.isButton])
-        .accessibilityHint(isCurrent ? "使用中" : "轻点切换到此账号")
-    }
-    /// Platforms without a saved account, plus the one currently browsed signed out.
-    private var guestProviders: [MusicProvider] {
-        let saved = Set(manager.accounts.map(\.provider))
-        return MusicProvider.allCases.filter { !saved.contains($0) || manager.isBrowsingAsGuest($0) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : [.isButton])
+        .accessibilityValue(isOn ? "已启用" : "已关闭")
+        .accessibilityHint(isOn ? "轻点关闭此账号" : "轻点启用此账号")
+        .accessibilityAction { toggle(item) }
+        .accessibilityAction(named: "移除账号") { presentation.pendingRemoval = item }
     }
 
-    /// A blank card for a platform with no account: tapping browses it as a guest,
-    /// and its login button adds an account for that platform.
+    private func toggle(_ item: MusicAccount) {
+        Task { await perform { try await aggregate.toggle(item) } }
+    }
+
+    /// Platforms without a saved account.
+    private var guestProviders: [MusicProvider] {
+        let saved = Set(manager.accounts.map(\.provider))
+        return MusicProvider.allCases.filter { !saved.contains($0) }
+    }
+
+    /// A blank card for a platform with no account: tapping it adds one.
     private func guestCard(_ provider: MusicProvider) -> some View {
-        let isCurrent = manager.isBrowsingAsGuest(provider)
-        return VStack(spacing: 8) {
+        MusicAccountCard(background: .muted(provider), isOn: false) {
+            MusicAccountCardMark(provider: provider)
+        } center: {
             ZStack {
-                Circle().strokeBorder(.secondary.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-                Image(systemName: "person.fill")
-                    .font(.system(size: 28))
-                    .foregroundStyle(.tertiary)
+                Circle().fill(.white.opacity(0.15))
+                Circle().strokeBorder(.white.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                Image(systemName: "person.fill").font(.system(size: 28)).opacity(0.85)
             }
-            .frame(width: 72, height: 72)
-            .overlay(Circle().strokeBorder(isCurrent ? Theme.accent : .clear, lineWidth: 2))
-            .overlay(alignment: .bottomTrailing) {
-                if isCurrent {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 20))
-                        .foregroundStyle(.white, Theme.accent)
-                }
-            }
-            .padding(.top, 4)
-            Text(isCurrent ? "游客" : "未登录").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
-            Text(provider.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            Button("登录") { presentation.addingProvider = provider }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Theme.accent)
-                .buttonStyle(.borderless)
-                .lineLimit(1)
+            .frame(width: MusicAccountCardLayout.avatarSize, height: MusicAccountCardLayout.avatarSize)
+        } footer: {
+            Text("未登录").font(.system(size: 12)).opacity(0.9).lineLimit(1)
+            Text("轻点登录").font(.system(size: 15, weight: .semibold)).lineLimit(1)
         }
-        .padding(.bottom, 4)
-        .padding(12)
-        .frame(width: 132)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.quaternary.opacity(isCurrent ? 0.9 : 0.25)))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .strokeBorder(isCurrent ? Theme.accent.opacity(0.6) : Color.secondary.opacity(0.2),
-                          style: StrokeStyle(lineWidth: 1, dash: isCurrent ? [] : [5, 4])))
-        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .onTapGesture {
-            guard !isCurrent else { return }
-            Task { await perform { try await manager.browseAsGuest(provider) } }
-        }
-        .contextMenu {
-            if !isCurrent {
-                Button("以游客身份浏览", systemImage: "arrow.left.arrow.right") {
-                    Task { await perform { try await manager.browseAsGuest(provider) } }
-                }
-            }
-            Button("登录\(provider.name)", systemImage: "person.badge.plus") { presentation.addingProvider = provider }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(isCurrent ? [.isSelected] : [.isButton])
+        .onTapGesture { presentation.addingProvider = provider }
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel("\(provider.name)，未登录")
-        .accessibilityHint(isCurrent ? "正在以游客身份浏览" : "轻点以游客身份浏览")
+        .accessibilityHint("轻点登录后启用")
+        .accessibilityAction { presentation.addingProvider = provider }
     }
 
     /// The label spans the row so the whole row, not just its text, is tappable.

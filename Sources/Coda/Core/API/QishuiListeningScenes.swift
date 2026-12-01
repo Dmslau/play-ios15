@@ -17,6 +17,21 @@ struct QishuiListeningScene: Identifiable, Codable, Hashable {
     ]
 }
 
+/// The last known modes, shown at once while fresh ones load.
+enum QishuiSceneCache {
+    private static func key(_ userID: String) -> String { "qishui.scenes.v1.\(userID)" }
+
+    static func load(userID: String, defaults: UserDefaults = .standard) -> [QishuiListeningScene] {
+        guard let data = defaults.data(forKey: key(userID)) else { return [] }
+        return (try? JSONDecoder().decode([QishuiListeningScene].self, from: data)) ?? []
+    }
+
+    static func save(_ scenes: [QishuiListeningScene], userID: String, defaults: UserDefaults = .standard) {
+        guard let data = try? JSONEncoder().encode(scenes) else { return }
+        defaults.set(data, forKey: key(userID))
+    }
+}
+
 struct QishuiFeedState: Codable, Hashable {
     enum Kind: Codable, Hashable {
         case scene(QishuiListeningScene)
@@ -78,7 +93,7 @@ final class QishuiQueueContinuation {
     func load(_ state: QishuiFeedState, excluding tracks: [Track], played: [QishuiPlayedMedia]? = nil,
               completion: @escaping (Result<(tracks: [Track], state: QishuiFeedState), Error>) -> Void) {
         let context = MusicProviderContext.shared
-        guard task == nil, context.current == .qishui else { return }
+        guard task == nil else { return }
         let ticket = context.ticket
         let ids = Set(tracks.compactMap { $0.platformSong?.qishui?.trackID })
         let played = played ?? history

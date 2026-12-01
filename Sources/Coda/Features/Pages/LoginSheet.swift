@@ -192,7 +192,7 @@ struct NeteaseLoginSheet: View {
                         return
                     case 803:
                         phase = .success
-                        PlayerService.shared.resetForMusicAccountChange()
+                        AggregateMode.shared.setEnabled(true, provider: .netease)
                         await account.bootstrap()
                         ToastCenter.shared.show(String(localized: "欢迎回来，\(account.profile?.nickname ?? "")"))
                         dismiss()

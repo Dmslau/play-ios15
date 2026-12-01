@@ -53,6 +53,10 @@
 
 /* Home */
 "推荐歌单" = "Recommended Playlists";
+"热门歌单" = "Popular Playlists";
+"最新" = "Newest";
+"热藏" = "Most Collected";
+"飙升" = "Rising";
 "雷达歌单" = "Radar Playlists";
 "排行榜" = "Charts";
 "新碟上架" = "New Albums";
@@ -178,6 +182,12 @@
 "所有时间" = "All Time";
 "最近一周" = "Past Week";
 "暂无播放记录" = "No listening history yet";
+"本地" = "This Device";
+"记录来源" = "History Source";
+"清空播放记录" = "Clear History";
+"清空本地播放记录？" = "Clear this device's listening history?";
+"清空" = "Clear";
+"各音乐平台账号中的播放记录不受影响。" = "Listening history in your music accounts is not affected.";
 "%lld 次" = "%lld plays";
 "云盘还没有歌曲" = "No songs in your cloud disk";
 "在网易云音乐客户端上传的歌曲会出现在这里" = "Songs uploaded from the NetEase Cloud Music client appear here";

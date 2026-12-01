@@ -104,12 +104,19 @@ enum Theme {
         static let detailActionHeight: CGFloat = 56
         static let trackRowHeight: CGFloat = 64
         static let trackArtworkSize: CGFloat = 48
+        /// Home song shelves pack their rows closer than library lists.
+        static let denseTrackRowHeight: CGFloat = 56
+        static let denseTrackArtworkSize: CGFloat = 44
         static let trackRowHorizontalInset = Spacing.control
         /// Align row content, including its internal inset, to the page edge.
         static var trackListInset: CGFloat { contentInset - trackRowHorizontalInset }
-        /// Home song shelves use one column width on Mac, iPad and iPhone:
+        /// Every horizontal song shelf uses one column width on Mac, iPad and iPhone:
         /// the width of a 393pt-wide iPhone's column (393 − 2×8 − 20pt peek).
-        static let homeSongColumnWidth: CGFloat = 357
+        static let songShelfColumnWidth: CGFloat = 357
+        /// Narrow windows shrink the column so it, and the next column's peek, still fit.
+        static func songShelfColumnWidth(available: CGFloat, peek: CGFloat) -> CGFloat {
+            max(1, min(songShelfColumnWidth, available - peek))
+        }
         /// Cover cards everywhere match the home radar cards.
         static let cardSize: CGFloat = 178
         static func fittedShelfCardSize(availableWidth: CGFloat, leadingInset: CGFloat, spacing: CGFloat = 16) -> CGFloat {

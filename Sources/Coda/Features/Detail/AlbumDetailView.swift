@@ -128,6 +128,8 @@ struct AlbumDetailView: View {
         #endif
     }
 
+    private var provider: MusicProvider { account.provider(for: albumID) }
+
     private func load(force: Bool = true) async {
         guard !isSubscribing else { return }
         let binding = MusicProviderContext.shared.authenticationKey
@@ -151,13 +153,13 @@ struct AlbumDetailView: View {
             guard refreshGate.accepts(ticket), binding == MusicProviderContext.shared.authenticationKey else { return }
             album = response.album
             tracks = response.songs
-            if account.provider != .qq { isLoading = false }
-            if account.provider == .qq { isSubscribed = account.likedAlbums.contains { $0.id == albumID } }
-            if account.provider == .qishui, account.isLoggedIn {
+            if provider != .qq { isLoading = false }
+            if provider == .qq { isSubscribed = account.likedAlbums.contains { $0.id == albumID } }
+            if provider == .qishui, account.isLoggedIn(on: provider) {
                 await account.refreshSublists(force: force)
                 guard refreshGate.accepts(ticket), binding == MusicProviderContext.shared.authenticationKey else { return }
                 isSubscribed = account.likedAlbums.contains { $0.id == albumID }
-            } else if account.provider.supports(.collectionAlbums), account.isLoggedIn, let dynamic = try? await NeteaseAPI.albumDynamic(id: albumID) {
+            } else if provider.supports(.collectionAlbums), account.isLoggedIn(on: provider), let dynamic = try? await NeteaseAPI.albumDynamic(id: albumID) {
                 guard refreshGate.accepts(ticket), binding == MusicProviderContext.shared.authenticationKey else { return }
                 isSubscribed = dynamic.isSub ?? false
             }
@@ -186,7 +188,7 @@ struct AlbumDetailView: View {
             searchPlaceholder: String(localized: "在专辑中搜索")
         ) {
             PlaylistPrimaryActions(
-                isSaved: isSubscribed, canSave: account.provider.supports(.collectionAlbums) && account.isLoggedIn && !isLoading,
+                isSaved: isSubscribed, canSave: provider.supports(.collectionAlbums) && account.isLoggedIn(on: provider) && !isLoading,
                 canPlay: !displayedTracks.isEmpty, isSaving: isSubscribing,
                 onToggleSaved: toggleSubscribe,
                 onPlayAll: {
@@ -250,7 +252,7 @@ struct AlbumDetailView: View {
                 guard binding == MusicProviderContext.shared.authenticationKey else { return }
                 isSubscribed = target
                 ToastCenter.shared.show(isSubscribed ? String(localized: "已收藏专辑") : String(localized: "已取消收藏"))
-                if account.provider == .qishui || account.provider == .qq { await account.refreshSublists() }
+                if provider == .qishui || provider == .qq { await account.refreshSublists() }
             } catch {
                 guard binding == MusicProviderContext.shared.authenticationKey else { return }
                 ToastCenter.shared.show(error.localizedDescription)

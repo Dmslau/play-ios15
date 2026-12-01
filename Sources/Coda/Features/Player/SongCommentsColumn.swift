@@ -8,8 +8,6 @@ struct SongCommentsColumn: View {
     @Environment(\.nowPlayingFlushPanelEdges) private var flushPanelEdges
     @FocusState private var isComposing: Bool
     @State private var deleting: SongComment?
-    @State private var keyboardFrame = CGRect.null
-    @State private var keyboardWindow = CGRect.zero
 
     init(track: Track, model: SongCommentsStore) {
         self.track = track
@@ -17,20 +15,8 @@ struct SongCommentsColumn: View {
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            column
-                .padding(.bottom, SongCommentsKeyboardLayout.bottomInset(
-                    column: geometry.frame(in: .global), keyboard: keyboardFrame, window: keyboardWindow
-                ))
-        }
-        #if os(iOS)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) {
-            updateKeyboard($0)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) {
-            updateKeyboard($0, hiding: true)
-        }
-        #endif
+        column
+        .modifier(PlayerPanelKeyboardInset())
         .task(id: account.authenticatedAccountID) {
             await model.open(accountID: account.authenticatedAccountID)
         }
@@ -77,31 +63,13 @@ struct SongCommentsColumn: View {
 
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if account.provider == .netease { composer }
+            if account.provider(for: track) == .netease { composer }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, flushPanelEdges ? 0 : Theme.Layout.contentInset)
         .padding(.top, flushPanelEdges ? 0 : Theme.Spacing.component)
         .padding(.bottom, flushPanelEdges ? 0 : Theme.Spacing.small)
     }
-
-    #if os(iOS)
-    private func updateKeyboard(_ notification: Notification, hiding: Bool = false) {
-        guard let window = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .filter({ $0.activationState == .foregroundActive })
-            .flatMap(\.windows).first(where: \.isKeyWindow) else { return }
-        let info = notification.userInfo ?? [:]
-        let screenFrame = info[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect ?? .null
-        let duration = info[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
-        withAnimation(.easeOut(duration: duration)) {
-            keyboardWindow = window.bounds
-            keyboardFrame = hiding || screenFrame.isNull
-                ? .null : window.convert(screenFrame, from: window.screen.coordinateSpace)
-        }
-    }
-
-    #endif
 
     private var content: some View {
         // Keep this ScrollView mounted throughout loading and refreshing. Its
@@ -196,7 +164,7 @@ struct SongCommentsColumn: View {
                     .buttonStyle(.plain)
                     .disabled(model.busyCommentIDs.contains(comment.id))
                     .accessibilityLabel(comment.liked ? "取消点赞" : "点赞评论")
-                    .disabled(account.provider != .netease)
+                    .disabled(account.provider(for: track) != .netease)
                 }
                 Text(comment.content)
                     .font(Theme.Typography.body)
@@ -217,7 +185,7 @@ struct SongCommentsColumn: View {
                     model.replyingTo = comment
                     isComposing = true
                 }
-                .disabled(account.provider != .netease)
+                .disabled(account.provider(for: track) != .netease)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.white.opacity(0.5))
                 .buttonStyle(.plain)
@@ -229,7 +197,7 @@ struct SongCommentsColumn: View {
                 model.replyingTo = comment
                 isComposing = true
             }
-            .disabled(account.provider != .netease)
+            .disabled(account.provider(for: track) != .netease)
             if account.authenticatedAccountID == comment.user.userId {
                 Button("删除评论", role: .destructive) { deleting = comment }
             }
@@ -302,6 +270,62 @@ struct SongCommentsColumn: View {
         return false
     }
 }
+
+/// The player ignores the system keyboard inset, so panels with text fields
+/// shorten themselves while the keyboard is over them.
+struct PlayerPanelKeyboardInset: ViewModifier {
+    var enabled = true
+    #if os(iOS)
+    @State private var keyboardFrame = CGRect.null
+    @State private var keyboardWindow = CGRect.zero
+    #endif
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        if enabled {
+            GeometryReader { geometry in
+                content
+                    .padding(.bottom, SongCommentsKeyboardLayout.bottomInset(
+                        column: geometry.frame(in: .global), keyboard: keyboardFrame, window: keyboardWindow
+                    ))
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) {
+                update($0)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) {
+                update($0, hiding: true)
+            }
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+
+    #if os(iOS)
+    private func update(_ notification: Notification, hiding: Bool = false) {
+        let info = notification.userInfo ?? [:]
+        let duration = info[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
+        let screenFrame = info[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect ?? .null
+        // Hiding needs no window: the app may be leaving the foreground.
+        guard !hiding, !screenFrame.isNull else {
+            withAnimation(.easeOut(duration: duration)) { keyboardFrame = .null }
+            return
+        }
+        guard let window = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .filter({ $0.activationState == .foregroundActive })
+            .flatMap(\.windows).first(where: \.isKeyWindow) else { return }
+        withAnimation(.easeOut(duration: duration)) {
+            keyboardWindow = window.bounds
+            keyboardFrame = window.convert(screenFrame, from: window.screen.coordinateSpace)
+        }
+    }
+    #endif
+}
+
 /// Frames are in the hosting window's coordinates, including in Split View.
 /// Floating keyboards should not resize an entire column.
 enum SongCommentsKeyboardLayout {
