@@ -8,8 +8,7 @@ final class StreamingAudioCacheWriter {
     private init(file: StreamingAudioCacheFile) { self.file = file }
 
     static func make(url: URL, track: Track, requestedQuality: String, servedQuality: String?,
-                     source: AudioCacheSource, servedBitrate: Int? = nil,
-                     scope: String?) async -> StreamingAudioCacheWriter? {
+                     source: AudioCacheSource, servedBitrate: Int? = nil) async -> StreamingAudioCacheWriter? {
         let cache = AudioCache.shared
         let limit = await SettingsManager.shared.effectiveAudioCacheSizeMB()
         guard SettingsManager.shared.enableAudioCache, limit > 0 else { return nil }
@@ -34,7 +33,7 @@ final class StreamingAudioCacheWriter {
                                 contentType: completed.contentType, fileExtension: ext) {
                             case .retained(_, let lease):
                                 try? await cache.release(lease)
-                                await QueuePrefetcher.keepPlaybackData(track: track, scope: scope)
+                                await QueuePrefetcher.keepPlaybackData(track: track)
                             case .deferredDiscard, .rejectedForCurrentLimit:
                                 try? await cache.discard(session)
                             }

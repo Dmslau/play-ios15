@@ -15,7 +15,7 @@ struct OfflineUIFixtureTests {
         try AccountSnapshotStorage(url: root.appendingPathComponent("account-snapshot.json")).save(
             .init(authenticationFingerprint: try #require(client.authenticationFingerprint), profile: profile,
                   likedTrackIDs: [1], playlists: [], savedAt: Date()))
-        let scope = "netease:12345"
+        let scope = DownloadManager.scope
         let store = OfflineStore(directory: root.appendingPathComponent("Offline"), minimumFreeBytes: 0)
         let metadata = OfflineMetadataStore(directory: root.appendingPathComponent("Offline/metadata"))
         func track(_ id: Int, _ name: String) throws -> Track {
@@ -28,7 +28,7 @@ struct OfflineUIFixtureTests {
         catalog.revision = 1
         for (index, track) in tracks.enumerated() {
             try await metadata.save(track: track, scope: scope)
-            var job = DownloadJob(scope: scope, track: track, quality: "exhigh", owner: "playlist:987", allowsMetered: false)
+            var job = DownloadJob(track: track, quality: "exhigh", owner: "playlist:987", allowsMetered: false)
             if index == 0 {
                 let fixture = try OfflineAudioFixture()
                 let descriptor = OfflineAudioDescriptor(identity: .init(accountScope: scope, trackID: track.id, source: "netease", quality: "exhigh", format: .mp3,
@@ -56,7 +56,7 @@ struct OfflineUIFixtureTests {
             }
             catalog.jobs.append(job)
         }
-        catalog.collections = [.init(id: "playlist:987", accountScope: scope, name: "离线测试歌单", tracks: Array(tracks.prefix(3)), savedAt: Date())]
+        catalog.collections = [.init(id: "playlist:987", name: "离线测试歌单", tracks: Array(tracks.prefix(3)), savedAt: Date())]
         try await DownloadCatalogStore(directory: root.appendingPathComponent("Offline/downloads")).save(catalog)
     }
 }

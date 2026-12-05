@@ -41,19 +41,16 @@ import Testing
         let credentials = try JSONDecoder().decode([String: String].self, from: bytes)
         let api = KugouMusicAPI(playbackCredentials: credentials, playlistCredentials: credentials)
         let baseline = try await api.listeningRanking(week: true)
-        var selected: (ProviderSong, OfflineAudioResource, Int)?
+        var selected: (ProviderSong, URL, Int)?
         for item in baseline.prefix(10) where item.song.duration > 70 {
             let song = item.song
-            var object: [String: Any] = ["id": -123, "name": song.name, "dt": Int(song.duration * 1000)]
-            object["platformSong"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(song))
-            let track = try JSONDecoder().decode(Track.self, from: JSONSerialization.data(withJSONObject: object))
-            if let resource = try? await api.downloadResource(song: song, track: track, level: "standard", accountScope: "kugou:report-audit") {
-                selected = (song, resource, item.count); break
+            if let address = try? await api.songURL(song: song, quality: .standard), let url = URL(string: address) {
+                selected = (song, url, item.count); break
             }
         }
-        let (song, resource, initialCount) = try #require(selected)
+        let (song, audioURL, initialCount) = try #require(selected)
         let songID = try #require(song.kugouMixSongID)
-        let (audio, _) = try await URLSession.shared.data(from: resource.url)
+        let (audio, _) = try await URLSession.shared.data(from: audioURL)
         let player = try AVAudioPlayer(data: audio)
         let completion = KugouAuditAudioCompletion()
         player.delegate = completion

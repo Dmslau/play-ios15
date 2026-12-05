@@ -6,13 +6,10 @@ struct TrackDownloadButton: View {
     var isVisible = true
 
     @ObservedObject private var state: TrackDownloadState
-    @EnvironmentObject private var account: AccountStore
     @EnvironmentObject private var settings: SettingsManager
-    @Environment(\.openLogin) private var openLogin
     @FocusState private var isFocused: Bool
     @State private var isSubmitting = false
     @State private var confirmRemoval = false
-    @State private var removalScope: String?
     @State private var isRemoving = false
 
     init(track: Track, isVisible: Bool = true) {
@@ -26,7 +23,7 @@ struct TrackDownloadButton: View {
     private var isDownloaded: Bool { state.isDownloaded }
     private var canResume: Bool { status.map { $0.canResume && $0 != .waitingNetwork } ?? false }
     private var isActive: Bool { status?.isInProgress == true }
-    private var showsControl: Bool { account.provider.supportsDownloads && track.platformSong?.kugouCloud == nil && (isVisible || isFocused || status != nil || isSubmitting || isDownloaded) }
+    private var showsControl: Bool { track.platformSong?.kugouCloud == nil && (isVisible || isFocused || status != nil || isSubmitting || isDownloaded) }
     private var title: String {
         if isActive || isSubmitting { return String(localized: "停止下载") }
         if canResume { return String(localized: "继续下载") }
@@ -55,7 +52,6 @@ struct TrackDownloadButton: View {
             Button("移除下载", role: .destructive) { removeDownload() }
             Button("取消", role: .cancel) {}
         }
-        .onChange(of: state.accountScope) { _ in confirmRemoval = false }
         .contextMenu {
             if let jobID = state.jobID, let status {
                 if [.queued, .resolving, .downloading, .waitingNetwork].contains(status) {
@@ -68,47 +64,75 @@ struct TrackDownloadButton: View {
                     }
                 }
                 Button("停止下载") { Task { await downloads.cancel(jobID) } }
+            } else if showsControl, !isDownloaded, !isSubmitting, !isRemoving {
+                DownloadQualityMenu { activate(quality: $0) }
             }
         }
     }
 
-    private func activate() {
+    private func activate() { activate(quality: nil) }
+
+    private func activate(quality: AudioQuality?) {
         guard !isSubmitting, !isRemoving else { return }
         if !isActive, !canResume, isDownloaded {
-            removalScope = downloads.accountScope
             confirmRemoval = true
             return
         }
-        guard account.isLoggedIn else { openLogin(); return }
         let jobID = state.jobID
         if isActive, let jobID { submit { await downloads.cancel(jobID) }; return }
+        if quality == nil, jobID == nil {
+            MeteredDownloadCenter.shared.chooseSource(for: track)
+            return
+        }
         MeteredDownloadCenter.shared.request(bulk: false, count: 1, network: downloads.network) { metered in
             submit {
                 if let jobID { await downloads.resume(jobID, allowsMetered: metered) }
-                else { await downloads.enqueue(track: track, quality: settings.audioQuality.rawValue, allowsMetered: metered) }
+                else { await downloads.enqueue(track: track, quality: (quality ?? settings.preferredDownloadQuality).rawValue,
+                                             allowsMetered: metered) }
             }
         }
     }
 
     private func submit(_ operation: @escaping () async -> Void) {
         isSubmitting = true
-        Task { [scope = downloads.accountScope] in
+        Task {
             defer { isSubmitting = false }
-            guard downloads.accountScope == scope else { return }
             await operation()
         }
     }
 
     private func removeDownload() {
-        let scope = removalScope
-        guard downloads.accountScope == scope, !isRemoving else { return }
+        guard !isRemoving else { return }
         isRemoving = true
         Task {
             defer { isRemoving = false }
-            guard downloads.accountScope == scope else { return }
             let succeeded = await downloads.deleteLocalAudio(trackIDs: [track.id])
-            guard downloads.accountScope == scope else { return }
             if !succeeded { ToastCenter.shared.show(String(localized: "部分下载未能移除，请重试")) }
+        }
+    }
+}
+
+/// "下载" as a submenu of tiers; the tier the setting picks is marked default.
+/// A choice applies to this download only and leaves the setting alone.
+struct DownloadQualityMenu: View {
+    var title: LocalizedStringKey = "下载"
+    var systemImage = "arrow.down.circle"
+    var showsIcon = true
+    let action: (AudioQuality) -> Void
+    @ObservedObject private var settings = SettingsManager.shared
+
+    var body: some View {
+        Menu {
+            let preferred = settings.preferredDownloadQuality
+            ForEach(DownloadQuality.fixedChoices) { choice in
+                if let quality = choice.fixedQuality {
+                    Button(quality == preferred ? String(localized: "\(choice.displayName)（默认）") : choice.displayName) {
+                        action(quality)
+                    }
+                }
+            }
+        } label: {
+            if showsIcon { Label(title, systemImage: systemImage) } else { Text(title) }
         }
     }
 }

@@ -4,6 +4,10 @@ import SwiftUI
 struct NeteaseLoginSheet: View {
     /// Adds the scanned account to the list instead of signing in on the shared session.
     var addsAccount = false
+    /// Reported to the switcher so it holds still while the account is saved.
+    @Binding var isBusy: Bool
+    /// Called once the account is saved; nil dismisses the presenting sheet.
+    var onDone: (() -> Void)? = nil
 
     private enum Phase: Equatable {
         case loading
@@ -22,40 +26,18 @@ struct NeteaseLoginSheet: View {
     @State private var isolatedClient = NeteaseClient(configuration: .ephemeral, persistsCookies: false)
 
     @EnvironmentObject private var account: AccountStore
-    // Shared instance: the macOS Settings scene presents this sheet outside the main window's environment.
-    @ObservedObject private var toasts = ToastCenter.shared
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        VStack(spacing: Theme.Spacing.section) {
-            Text(addsAccount ? "添加网易云音乐账号" : "登录网易云音乐")
-                .font(Theme.Typography.sectionTitle)
-                .padding(.top, Theme.Spacing.section)
-
-            qrSection
-
-            Button("取消") {
-                dismiss()
-            }
-            .buttonStyle(.plain)
-            .font(Theme.Typography.caption)
-            .foregroundStyle(.secondary)
-            .padding(.bottom, Theme.Spacing.section)
-        }
-        .frame(width: 320)
-        .overlay(alignment: .top) {
-            if let toast = toasts.current { ToastView(toast: toast).padding(.top, Theme.Spacing.small) }
-        }
-        .onAppear { startLogin() }
+        qrSection
+        .onChange(of: phase) { isBusy = $0 == .success }
+        // SwiftUI may run onDisappear/onAppear around an app switch: keep the
+        // code the user may have just screenshotted instead of issuing a new one.
+        .onAppear { resumeIfStopped() }
         .onDisappear { pollTask?.cancel() }
         // Coming back from the NetEase app (single-device flow): if polling
         // died while we were in the background, pick it up again.
-        .onChange(of: scenePhase) { _ in
-            guard scenePhase == .active else { return }
-            if case .failed = phase { startLogin(reusingKey: true) }
-            else if pollTask == nil || pollTask?.isCancelled == true { startLogin(reusingKey: true) }
-        }
+        .qrLoginLifecycle(isPending: unikey != nil) { resumeIfStopped() }
     }
 
     // MARK: - QR
@@ -162,12 +144,14 @@ struct NeteaseLoginSheet: View {
 
                 var consecutiveErrors = 0
                 while !Task.isCancelled {
-                    try await Task.sleep(for: .seconds(1.2))
+                    try await QRLoginForeground.pause(seconds: 1.2)
                     let check: NeteaseAPI.QRCheckResponse
                     do {
-                        check = addsAccount
-                            ? try await NeteaseAPI.qrCheck(unikey: key, using: isolatedClient)
-                            : try await NeteaseAPI.qrCheck(unikey: key)
+                        let client = addsAccount ? isolatedClient : nil
+                        check = try await QRLoginForeground.request {
+                            if let client { return try await NeteaseAPI.qrCheck(unikey: key, using: client) }
+                            return try await NeteaseAPI.qrCheck(unikey: key)
+                        }
                         consecutiveErrors = 0
                     } catch {
                         consecutiveErrors += 1
@@ -184,18 +168,25 @@ struct NeteaseLoginSheet: View {
                     case 802:
                         phase = .scanned(check.nickname ?? "")
                     case 803 where addsAccount:
-                        let item = try await MusicAccountManager.shared.addAccount(
-                            provider: .netease, credentials: isolatedClient.authenticationCookies(), nickname: check.nickname ?? "")
+                        // The code is used up now: never fall back to polling it.
+                        unikey = nil
+                        let credentials = isolatedClient.authenticationCookies()
+                        let item = try await QRLoginForeground.retrying {
+                            try await MusicAccountManager.shared.addAccount(
+                                provider: .netease, credentials: credentials, nickname: check.nickname ?? "")
+                        }
                         phase = .success
                         ToastCenter.shared.show(MusicAccountManager.shared.addedMessage(for: item))
-                        dismiss()
+                        done()
                         return
                     case 803:
+                        unikey = nil
                         phase = .success
-                        PlayerService.shared.resetForMusicAccountChange()
+                        try await QRLoginForeground.wait()
+                        AggregateMode.shared.setEnabled(true, provider: .netease)
                         await account.bootstrap()
                         ToastCenter.shared.show(String(localized: "欢迎回来，\(account.profile?.nickname ?? "")"))
-                        dismiss()
+                        done()
                         return
                     default:
                         break
@@ -207,6 +198,12 @@ struct NeteaseLoginSheet: View {
                 }
             }
         }
+    }
+
+    /// Restarts polling on the current code when the loop is not running.
+    private func resumeIfStopped() {
+        if case .failed = phase { startLogin(reusingKey: true); return }
+        if pollTask == nil || pollTask?.isCancelled == true { startLogin(reusingKey: true) }
     }
 
     private static func generateQR(from string: String) -> PlatformImage? {
@@ -222,5 +219,9 @@ struct NeteaseLoginSheet: View {
         #elseif os(iOS)
         return UIImage(cgImage: cgImage)
         #endif
+    }
+
+    private func done() {
+        if let onDone { onDone() } else { dismiss() }
     }
 }

@@ -33,21 +33,68 @@ struct CustomUnblockSource: UnblockSource {
         try await resolve(query, quality: quality, store: .shared)
     }
 
-    func resolve(_ query: UnblockQuery, quality: AudioQuality, store: CustomSourceStore) async throws -> UnblockStream? {
-        let scripts = await store.enabledSources
-        var failure = Failure(reasons: [])
-        for script in scripts {
-            try Task.checkCancellation()
-            do {
-                let (runtime, capabilities) = try await store.runtime(for: script.id)
-                return try await Self.resolve(query, quality: quality, runtime: runtime, capabilities: capabilities)
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                failure.reasons.append((script.name, PlaybackFailure.describe(error)))
+    /// How long an earlier script in the list may keep a later script's
+    /// ready stream waiting. Shorter than the resolver's own window, so a
+    /// script that answers still beats the built-in platforms.
+    static let preferenceWindow: TimeInterval = 8
+
+    private enum Outcome: Sendable {
+        case found(UnblockStream)
+        case failed(String)
+    }
+
+    private enum Event: Sendable {
+        case finished(Int, Outcome)
+        case preferenceWindowEnded
+    }
+
+    /// Every enabled script looks at once, each in its own runtime. The
+    /// earliest script in the list that finds the song wins once every
+    /// script before it has failed or had its window, so the answer does
+    /// not depend on which server happens to be faster.
+    func resolve(_ query: UnblockQuery, quality: AudioQuality, store: CustomSourceStore,
+                 preferenceWindow: TimeInterval = CustomUnblockSource.preferenceWindow) async throws -> UnblockStream? {
+        let scripts = await store.enabledSources.map { (id: $0.id, name: $0.name) }
+        guard !scripts.isEmpty else { return nil }
+        let (stream, outcomes) = await withTaskGroup(of: Event.self) { group in
+            for (index, script) in scripts.enumerated() {
+                group.addTask {
+                    do {
+                        let (runtime, capabilities) = try await store.runtime(for: script.id)
+                        return .finished(index, .found(try await Self.resolve(
+                            query, quality: quality, runtime: runtime, capabilities: capabilities)))
+                    } catch {
+                        return .finished(index, .failed(PlaybackFailure.describe(error)))
+                    }
+                }
             }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: UInt64(preferenceWindow * 1_000_000_000))
+                return .preferenceWindowEnded
+            }
+            defer { group.cancelAll() }
+
+            var outcomes: [Outcome?] = Array(repeating: nil, count: scripts.count)
+            var takesAny = false
+            for await event in group {
+                switch event {
+                case .finished(let index, let outcome): outcomes[index] = outcome
+                case .preferenceWindowEnded: takesAny = true
+                }
+                for outcome in outcomes {
+                    if case .found(let stream)? = outcome { return (stream as UnblockStream?, outcomes) }
+                    if outcome == nil, !takesAny { break }
+                }
+                if !outcomes.contains(where: { $0 == nil }) { break }
+            }
+            return (nil, outcomes)
         }
-        if failure.reasons.isEmpty { return nil }
+        try Task.checkCancellation()
+        if let stream { return stream }
+        var failure = Failure(reasons: [])
+        for (index, outcome) in outcomes.enumerated() {
+            if case .failed(let reason)? = outcome { failure.reasons.append((scripts[index].name, reason)) }
+        }
         throw failure
     }
 
@@ -313,6 +360,21 @@ struct CustomUnblockSource: UnblockSource {
             }
         }
         throw firstError ?? UnblockMiss.noMatch
+    }
+
+    /// The first bytes and total size of a resolved address, for a download
+    /// that has to know both before the transfer starts.
+    static func downloadProbe(_ url: URL) async throws -> (header: Data, byteCount: Int64) {
+        var result = await probe(url, ranged: true)
+        if case .refused = result { result = await probe(url, ranged: false) }
+        switch result {
+        case .file(let file):
+            guard let size = file.byteCount, size > 0 else { throw UnblockMiss.noStream(String(localized: "音源未提供文件大小")) }
+            return (file.header, Int64(size))
+        case .refused(let status): throw UnblockMiss.noStream(String(localized: "播放地址已失效（HTTP \(status)）"))
+        case .notAudio: throw UnblockMiss.noStream(String(localized: "返回的不是音频文件"))
+        case .unknown: throw URLError(.cannotConnectToHost)
+        }
     }
 
     private enum ProbeResult { case file(Probe), refused(Int), notAudio, unknown }

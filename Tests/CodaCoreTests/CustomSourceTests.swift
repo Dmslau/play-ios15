@@ -108,6 +108,86 @@ struct CustomSourceTests {
         }
     }
 
+    /// A script that answers `wy` after `delay` ms, with an address or an error.
+    private static func timedScript(_ name: String, delay: Int, address: String?) -> String {
+        let answer = address.map { "resolve('\($0)')" } ?? "reject(new Error('\(name) 没有这首歌'))"
+        return """
+        /** @name \(name) */
+        const { EVENT_NAMES, on, send } = globalThis.lx
+        on(EVENT_NAMES.request, () => new Promise((resolve, reject) => setTimeout(() => \(answer), \(delay))))
+        send(EVENT_NAMES.inited, { sources: { wy: { type: 'music', actions: ['musicUrl'], qualitys: ['128k'] } } })
+        """
+    }
+
+    @MainActor
+    private func store(_ scripts: [String]) async throws -> (CustomSourceStore, URL) {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("custom-sources-\(UUID().uuidString).json")
+        let store = CustomSourceStore(fileURL: file)
+        for (index, script) in scripts.enumerated() {
+            try await store.importScript(Data(script.utf8), fileName: "s\(index).js")
+        }
+        return (store, file)
+    }
+
+    private static let parallelQuery = UnblockQuery(origin: .netease, title: "歌", artists: ["人"], album: "",
+                                                    durationMS: 1000, neteaseID: 1)
+
+    /// Scripts look at the same time, so two slow ones cost one wait, and a
+    /// later script's answer is used once the earlier one has failed.
+    @Test @MainActor func scriptsLookAtTheSameTime() async throws {
+        let (store, file) = try await store([
+            Self.timedScript("甲", delay: 1500, address: nil),
+            Self.timedScript("乙", delay: 1500, address: "https://127.0.0.1:1/b.mp3"),
+        ])
+        defer { try? FileManager.default.removeItem(at: file) }
+        let clock = ContinuousClock()
+        let start = clock.now
+        let stream = try await CustomUnblockSource().resolve(Self.parallelQuery, quality: .standard, store: store)
+        #expect(stream?.url.path == "/b.mp3")
+        #expect(clock.now - start < .milliseconds(2800))
+    }
+
+    /// A faster later script waits for an earlier one still inside its window.
+    @Test @MainActor func earlierScriptStillWins() async throws {
+        let (store, file) = try await store([
+            Self.timedScript("甲", delay: 400, address: "https://127.0.0.1:1/a.mp3"),
+            Self.timedScript("乙", delay: 0, address: "https://127.0.0.1:1/b.mp3"),
+        ])
+        defer { try? FileManager.default.removeItem(at: file) }
+        let stream = try await CustomUnblockSource().resolve(Self.parallelQuery, quality: .standard, store: store)
+        #expect(stream?.url.path == "/a.mp3")
+    }
+
+    /// Past the window, a ready later script no longer waits.
+    @Test @MainActor func windowEndsTheWait() async throws {
+        let (store, file) = try await store([
+            Self.timedScript("甲", delay: 6000, address: "https://127.0.0.1:1/a.mp3"),
+            Self.timedScript("乙", delay: 0, address: "https://127.0.0.1:1/b.mp3"),
+        ])
+        defer { try? FileManager.default.removeItem(at: file) }
+        let stream = try await CustomUnblockSource().resolve(Self.parallelQuery, quality: .standard, store: store,
+                                                             preferenceWindow: 0.5)
+        #expect(stream?.url.path == "/b.mp3")
+    }
+
+    /// Every script's reason survives, in list order.
+    @Test @MainActor func everyScriptExplainsItself() async throws {
+        let (store, file) = try await store([
+            Self.timedScript("甲", delay: 200, address: nil),
+            Self.timedScript("乙", delay: 0, address: nil),
+        ])
+        defer { try? FileManager.default.removeItem(at: file) }
+        do {
+            _ = try await CustomUnblockSource().resolve(Self.parallelQuery, quality: .standard, store: store)
+            Issue.record("expected a failure")
+        } catch {
+            let message = error.localizedDescription
+            let first = try #require(message.range(of: "「甲」"))
+            let second = try #require(message.range(of: "「乙」"))
+            #expect(first.lowerBound < second.lowerBound)
+        }
+    }
+
     @Test @MainActor func latencyCheckReportsWhyItFailed() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("custom-sources-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: file) }

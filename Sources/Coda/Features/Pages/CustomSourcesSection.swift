@@ -139,9 +139,15 @@ struct CustomSourcesSection: View {
     /// The settings Form's edit mode (a @State binding in SettingsView): while
     /// active, List shows its native reorder grips, as in the play queue.
     @Environment(\.editMode) private var editMode
-    private var isReordering: Bool { editMode?.wrappedValue.isEditing == true }
+    @ObservedObject private var reordering = SettingsReordering.shared
+    private var isEditing: Bool { editMode?.wrappedValue.isEditing == true }
+    /// Account management shares the Form's edit mode; its grips are not ours.
+    private var isReordering: Bool { isEditing && reordering.target == .customSources }
     private func setReordering(_ on: Bool) {
-        withAnimation { editMode?.wrappedValue = on ? .active : .inactive }
+        withAnimation {
+            reordering.target = on ? .customSources : nil
+            editMode?.wrappedValue = on ? .active : .inactive
+        }
     }
     #else
     private let isReordering = false
@@ -155,6 +161,10 @@ struct CustomSourcesSection: View {
         Section {
             ForEach(store.sources) { source in
                 row(source)
+                    #if os(iOS)
+                    .moveDisabled(isEditing && !isReordering)
+                    .deleteDisabled(isEditing && !isReordering)
+                    #endif
                     .background {
                         GeometryReader { proxy in
                             Color.clear.preference(key: SourceRowFrames.self,
@@ -215,14 +225,14 @@ struct CustomSourcesSection: View {
                 #endif
             }
         } footer: {
-            Text("Coda 不提供、也不推荐任何音源，导入的脚本及其访问的服务由你自行选择并承担责任，请遵守所在地法律法规。")
+            Text("Coda 不提供、也不推荐任何音源，导入的脚本及其访问的服务由你自行选择并承担责任，请遵守所在地法律法规。下载功能只使用这里启用的音源，下载内容仅供个人学习和欣赏，请勿传播。")
         }
         .disabled(presentation.isImporting)
         .onPreferenceChange(SourceRowFrames.self) { rowFrames = $0 }
         .task { await store.loadEnabled() }
         #if os(iOS)
         .onChange(of: store.sources.count) { count in
-            if count < 2 { setReordering(false) }
+            if count < 2, isReordering { setReordering(false) }
         }
         #endif
     }

@@ -16,6 +16,24 @@ actor OfflineMetadataStore {
 
     private func folder(_ scope: String) -> URL { directory.appendingPathComponent(Self.key(scope), isDirectory: true) }
 
+    /// Moves display data kept for other accounts into `target`; what
+    /// `target` already holds wins.
+    func adoptScopes(into target: String) throws {
+        guard FileManager.default.fileExists(atPath: directory.path) else { return }
+        let destination = folder(target)
+        for source in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey])
+        where source.lastPathComponent != destination.lastPathComponent
+            && (try? source.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+            try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+            for file in try FileManager.default.contentsOfDirectory(at: source, includingPropertiesForKeys: nil) {
+                let to = destination.appendingPathComponent(file.lastPathComponent)
+                if FileManager.default.fileExists(atPath: to.path) { try FileManager.default.removeItem(at: file) }
+                else { try FileManager.default.moveItem(at: file, to: to) }
+            }
+            try FileManager.default.removeItem(at: source)
+        }
+    }
+
     func save(track: Track, scope: String) throws {
         try write(JSONEncoder().encode(track), to: folder(scope).appendingPathComponent("track-\(track.id).json"))
     }

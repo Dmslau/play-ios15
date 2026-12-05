@@ -20,12 +20,12 @@ struct MusicServiceCatalogTests {
             #expect(MusicProvider.qq.supports(feature))
         }
         for feature: MusicServiceFeature in [.radarPlaylists, .regionalSongs, .highQualityPlaylists,
-                                             .intelligenceList, .profileStatistics, .cloudChanges, .downloads, .accountSync] {
+                                             .intelligenceList, .profileStatistics, .cloudChanges, .accountSync] {
             #expect(!MusicProvider.qq.supports(feature))
         }
         #expect(MusicProvider.qq.dailySongsTitle == "每日 30 首")
-        #expect(MusicProvider.qq.exploreCategories == ["全部", "推荐歌单", "排行榜"])
-        #expect(MusicProvider.kugou.exploreCategories == ["推荐", "最热", "最新", "热藏", "飙升", "排行榜"])
+        #expect(ExploreCategory.all(of: [.qq]).map(\.title) == ["推荐歌单"])
+        #expect(ExploreCategory.all(of: [.kugou]).map(\.title) == ["推荐歌单", "热门歌单", "最新", "热藏", "飙升"])
     }
 
     @Test func externalHomeShelvesDoNotRequestUnavailableRegionalAPIs() async throws {

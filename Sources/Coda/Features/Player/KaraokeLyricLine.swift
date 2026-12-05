@@ -178,9 +178,46 @@ final class KaraokeLineView: NSView {
         // Never stretch a stale bitmap while the frame animates.
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         layerContentsPlacement = .topLeft
+        matchBackingScale()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// The glyph tiles are 8-bit sRGB. AppKit gives the layer of a view in a
+    /// wide-colour window a 16-bit store, and every 60 fps repaint then
+    /// resamples each tile on the CPU through the 16-bit path. Pin the store to
+    /// 8 bits, which AppKit would otherwise reset whenever it reconfigures it.
+    override func makeBackingLayer() -> CALayer { EightBitLayer() }
+
+    /// AppKit sets the scale only on backing layers it creates itself; a
+    /// custom one stays at 1x and draws the line blurred on Retina screens.
+    private func matchBackingScale() {
+        let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+        guard let layer, layer.contentsScale != scale else { return }
+        layer.contentsScale = scale
+        needsDisplay = true
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        matchBackingScale()
+    }
+
+    private final class EightBitLayer: CALayer {
+        override var contentsFormat: CALayerContentsFormat {
+            get { super.contentsFormat }
+            set { super.contentsFormat = .RGBA8Uint }
+        }
+
+        override init() {
+            super.init()
+            contentsFormat = .RGBA8Uint
+        }
+
+        override init(layer: Any) { super.init(layer: layer) }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+    }
 
     func update(line: LyricLine, words: [LyricWord], size: CGFloat,
                 weight: Font.Weight, color: Color, alignment: NSTextAlignment,
@@ -214,6 +251,7 @@ final class KaraokeLineView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        matchBackingScale()
         if window == nil {
             stopDisplayLink()
         } else if playing {

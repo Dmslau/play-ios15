@@ -156,7 +156,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var finishingPlaybackReport = false
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard MusicProviderContext.shared.current == .kugou else { return .terminateNow }
         guard !finishingPlaybackReport else { return .terminateLater }
         finishingPlaybackReport = true
         Task { @MainActor in

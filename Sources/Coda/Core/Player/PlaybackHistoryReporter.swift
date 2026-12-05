@@ -37,7 +37,7 @@ final class PlaybackHistoryReporter {
 
     func start(trackID: Int, sourceID: Int, duration: TimeInterval = 0,
                quality: String? = nil, fee: Int = 0, bitrate: Int? = nil) -> Session? {
-        guard trackID > 0, MusicProviderContext.shared.current == .netease,
+        guard trackID > 0,
               let account = client.authenticationFingerprint else { return nil }
         if activeAccount != account { activeSessions.removeAll(); activeAccount = account }
         let length = duration.isFinite ? Int(min(max(duration, 0), Double(Int.max / 2))) : 0
@@ -109,7 +109,7 @@ final class PlaybackHistoryReporter {
                 SidebarResources.playbackChanged()
                 guard !historyConfirmed else { continue }
                 do {
-                    let records = try await NeteaseAPI.recentSongs(using: client)
+                    let records = try await MusicProviderContext.scope(.netease) { try await NeteaseAPI.recentSongs(using: client) }
                     guard client.authenticationFingerprint == session.account else { return }
                     let earliest = Date(timeIntervalSince1970: floor(session.startedAt.timeIntervalSince1970))
                     if records.contains(where: { $0.song.id == session.trackID && $0.playedAt >= earliest }) {

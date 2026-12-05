@@ -76,7 +76,7 @@ final class KugouPlaybackReporter {
          now: @escaping () -> Date = { Date() }, transport: (() -> Transport?)? = nil,
          accepted: (() -> Void)? = nil, reconciliationDelays: [UInt64] = [3, 12, 30, 75, 120]) {
         self.binding = binding ?? {
-            guard MusicProviderContext.shared.current == .kugou, KugouMusicAuth.shared.isLoggedIn else { return nil }
+            guard KugouMusicAuth.shared.isLoggedIn else { return nil }
             return MusicProviderContext.shared.authenticationKey
         }
         self.clock = clock; self.now = now
@@ -221,7 +221,7 @@ final class KugouPlaybackReporter {
     }
 
     private static func liveTransport() -> Transport? {
-        guard MusicProviderContext.shared.current == .kugou, KugouMusicAuth.shared.isLoggedIn else { return nil }
+        guard KugouMusicAuth.shared.isLoggedIn else { return nil }
         KugouMusicAuth.shared.prepareDevice()
         let credentials = KugouMusicAuth.shared.exportedCredentials
         let api = KugouMusicAPI(playbackCredentials: credentials, playlistCredentials: credentials)

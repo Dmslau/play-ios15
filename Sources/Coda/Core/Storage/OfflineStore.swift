@@ -51,7 +51,7 @@ actor OfflineStore {
 
     func storageFiles() throws -> [AudioStorageFile] {
         try preparedDatabase().allRecords().flatMap { record in
-            [audioURL(record), stagingURL(record)].map { AudioStorageFile(url: $0, accountScope: record.descriptor.identity.accountScope) }
+            [audioURL(record), stagingURL(record)].map { AudioStorageFile(url: $0) }
         }
     }
 
@@ -88,7 +88,7 @@ actor OfflineStore {
         let rank = AudioQuality.allCases.map(\.rawValue)
         guard let requested = rank.firstIndex(of: quality) else { return nil }
         for record in try db.records(scope: accountScope, trackID: trackID) where record.state == .complete {
-            guard ["netease", "kugou"].contains(record.descriptor.identity.source),
+            guard OfflineAudioIdentity.downloadSources.contains(record.descriptor.identity.source),
                   (rank.firstIndex(of: record.descriptor.identity.quality) ?? -1) >= requested else { continue }
             if var available = try availableRecord(record, database: db) {
                 if let owner { available.retainedBy.insert(owner); try db.save(available) }
@@ -184,7 +184,7 @@ actor OfflineStore {
 
     private func playbackRecords(accountScope: String, trackID: Int, preferredQuality: String) throws -> [OfflineAudioRecord] {
         try preparedDatabase().records(scope: accountScope, trackID: trackID)
-            .filter { $0.state == .complete && ["netease", "kugou"].contains($0.descriptor.identity.source) }
+            .filter { $0.state == .complete && OfflineAudioIdentity.downloadSources.contains($0.descriptor.identity.source) }
             .sorted {
                 let qualities = AudioQuality.allCases.map(\.rawValue)
                 let lhs = $0.descriptor.identity.quality, rhs = $1.descriptor.identity.quality
@@ -276,6 +276,55 @@ actor OfflineStore {
         }
         try db.transaction { for id in removed { try db.remove(id: id) } }
         if let failure { throw failure }
+    }
+
+    /// Downloads once belonged to the account that made them. Moves every
+    /// record kept for another account into `target`, merging copies of the
+    /// same song, and returns the old asset IDs with their new ones.
+    func adoptScope(_ target: String) throws -> [String: String] {
+        let db = try preparedDatabase()
+        var moved: [String: String] = [:]
+        for record in try db.allRecords() where record.descriptor.identity.accountScope != target {
+            guard record.state != .deleting, record.state != .partial,
+                  !leases.values.contains(record.id), !importing.contains(record.id), !validating.contains(record.id) else { continue }
+            let old = record.descriptor.identity
+            let identity = OfflineAudioIdentity(accountScope: target, trackID: old.trackID, source: old.source,
+                                                quality: old.quality, format: old.format, contentMD5: old.contentMD5)
+            var adopted = OfflineAudioRecord(descriptor: .init(identity: identity, byteCount: record.descriptor.byteCount,
+                                                               duration: record.descriptor.duration))
+            adopted.state = record.state
+            adopted.retainedBy = record.retainedBy
+            adopted.lastPlayed = record.lastPlayed
+            adopted.verifiedModificationDate = record.verifiedModificationDate
+            if var existing = try db.record(id: adopted.id) {
+                // The same song downloaded under two accounts: keep one file.
+                existing.retainedBy.formUnion(record.retainedBy)
+                existing.lastPlayed = [existing.lastPlayed, record.lastPlayed].compactMap { $0 }.max()
+                if existing.state != .complete, record.state == .complete, existing.descriptor == adopted.descriptor {
+                    try removeFiles(existing)
+                    try moveFiles(from: record, to: adopted)
+                    existing.state = .complete
+                    existing.verifiedModificationDate = adopted.verifiedModificationDate
+                } else {
+                    try removeFiles(record)
+                }
+                try db.transaction { try db.save(existing); try db.remove(id: record.id) }
+            } else {
+                try moveFiles(from: record, to: adopted)
+                try db.transaction { try db.save(adopted); try db.remove(id: record.id) }
+            }
+            moved[record.id] = adopted.id
+        }
+        return moved
+    }
+
+    private func moveFiles(from source: OfflineAudioRecord, to destination: OfflineAudioRecord) throws {
+        for (from, to) in [(audioURL(source), audioURL(destination)), (stagingURL(source), stagingURL(destination))]
+        where FileManager.default.fileExists(atPath: from.path) {
+            try makeDirectory(to.deletingLastPathComponent())
+            if FileManager.default.fileExists(atPath: to.path) { try FileManager.default.removeItem(at: to) }
+            try FileManager.default.moveItem(at: from, to: to)
+        }
     }
 
     /// Audio no download owns. Earlier builds kept such files as a playback

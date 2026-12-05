@@ -6,6 +6,7 @@
 "探索" = "Explore";
 "漫游" = "Radio";
 "我的" = "Library";
+"音乐库" = "Library";
 "我喜欢的音乐" = "Liked Songs";
 "每日推荐" = "Daily Recs";
 "最近播放" = "Recently Played";
@@ -16,6 +17,8 @@
 "黑胶 VIP" = "VIP";
 "退出登录" = "Sign Out";
 "登录网易云音乐" = "Sign in to NetEase Cloud Music";
+"登录音乐平台" = "Sign In to a Music Service";
+"添加音乐平台账号" = "Add a Music Account";
 "登录" = "Sign In";
 
 /* Playback menu & player bar */
@@ -53,6 +56,10 @@
 
 /* Home */
 "推荐歌单" = "Recommended Playlists";
+"热门歌单" = "Popular Playlists";
+"最新" = "Newest";
+"热藏" = "Most Collected";
+"飙升" = "Rising";
 "雷达歌单" = "Radar Playlists";
 "排行榜" = "Charts";
 "新碟上架" = "New Albums";
@@ -178,6 +185,12 @@
 "所有时间" = "All Time";
 "最近一周" = "Past Week";
 "暂无播放记录" = "No listening history yet";
+"本地" = "This Device";
+"记录来源" = "History Source";
+"清空播放记录" = "Clear History";
+"清空本地播放记录？" = "Clear this device's listening history?";
+"清空" = "Clear";
+"各音乐平台账号中的播放记录不受影响。" = "Listening history in your music accounts is not affected.";
 "%lld 次" = "%lld plays";
 "云盘还没有歌曲" = "No songs in your cloud disk";
 "在网易云音乐客户端上传的歌曲会出现在这里" = "Songs uploaded from the NetEase Cloud Music client appear here";
@@ -395,20 +408,20 @@
 "下载中" = "Downloading";
 "等待可用网络" = "Waiting for Network";
 "已暂停" = "Paused";
-"等待登录原账号" = "Waiting for Original Account";
 "校验中" = "Verifying";
 "下载失败" = "Download Failed";
 "暂不可下载" = "Download Unavailable";
 "已取消" = "Cancelled";
-"登录后即可下载歌曲" = "Sign in to download songs.";
 "无法保存下载任务" = "Unable to save the download.";
 "此歌曲或所选音质暂不可下载" = "This song or quality is not available for download.";
 "存储空间不足，请释放空间后重试" = "Not enough storage. Free up space and retry.";
 "音频校验失败，请重试" = "Audio verification failed. Retry the download.";
+"音源拒绝了下载请求，请重试" = "The source refused the download. Please retry.";
+"%@（错误：%@）" = "%1$@ (error: %2$@)";
 "无法保存音频，请重试" = "Unable to save the audio. Please retry.";
 "歌曲正在使用中，请稍后重试" = "The song is in use. Please try again later.";
 "无法解析音源地址，请检查网络后重试" = "The audio server could not be found. Check your connection and retry.";
-"下载失败，请检查网络或账号权限后重试" = "Download failed. Check your connection or account access and retry.";
+"下载失败，请检查网络或自定义音源后重试" = "Download failed. Check your connection or custom sources and retry.";
 "本地文件缺失，请重新下载" = "The local file is missing. Download it again.";
 "取消未完成任务" = "Cancel Unfinished Downloads";
 "取消未完成的下载？" = "Cancel unfinished downloads?";
@@ -419,7 +432,6 @@
 "更多下载操作" = "More Download Actions";
 "无法读取下载" = "Unable to Load Downloads";
 "还没有下载歌曲" = "No Downloaded Songs";
-"在歌曲菜单或歌单页面选择下载，即可离线收听" = "Download songs or playlists to listen offline.";
 
 // Storage settings
 "存储空间" = "Storage";
@@ -440,7 +452,6 @@
 "Coda 占用" = "Coda Storage";
 "已统计的 Coda 占用" = "Measured Coda Storage";
 "部分存储信息不可用" = "Some storage information is unavailable";
-"其他账号的下载占用 %@。" = "Other accounts’ downloads use %@.";
 "应用数据" = "App Data";
 "应用、歌词、离线封面与账号资料。" = "App, lyrics, offline artwork, and account details.";
 "已跳过 %lld 首未下载歌曲" = "Skipped %lld songs that aren’t downloaded";
@@ -483,6 +494,8 @@
 "停留在播放页时屏幕不会自动锁定" = "The screen won't auto-lock while the player is open";
 "允许与其他应用同时播放" = "Play Alongside Other Apps";
 "锁屏、控制中心与车载将不显示播放的歌曲" = "The lock screen, Control Center and CarPlay won't show the current song";
+"摇一摇切换横竖屏" = "Shake to Rotate";
+"开启系统竖排方向锁定时也可切换" = "Works even when Portrait Orientation Lock is on";
 "无法切换播放方式，请稍后重试" = "Couldn't change the playback mode. Try again later.";
 "在设备间接续播放，同步设置。开启后请选择 iCloud Drive 中的文件夹，各设备选同一个" = "Continue playback and sync settings across devices. After turning this on, choose a folder in iCloud Drive — the same one on every device.";
 "登录同步" = "Sync Sign-in";
@@ -520,11 +533,9 @@
 "上传" = "Upload";
 "上传音乐" = "Upload Music";
 "正在上传…" = "Uploading…";
-"正在上传音乐，请保持应用打开…" = "Uploading music. Keep the app open…";
 "请选择有效的音频文件" = "Select a valid audio file";
 "无法获取云盘上传服务器" = "Unable to find a cloud upload server";
 "云盘文件传输失败" = "Cloud file transfer failed";
-"点击上传，将本地音乐添加到云盘" = "Upload local music to your cloud disk";
 "从云盘中删除" = "Delete from Cloud Disk";
 "从云盘中删除？" = "Delete from Cloud Disk?";
 "将从云盘中删除「%@」，此操作无法撤销。" = "Remove “%@” from your cloud disk? This cannot be undone.";
@@ -659,3 +670,103 @@
 "检测失败" = "Check failed";
 "延迟 %lld 毫秒" = "Latency %lld milliseconds";
 "从请求播放地址到收到音频数据的时间" = "Time from requesting the stream address to receiving audio data";
+"%lld 张专辑" = "%lld albums";
+"%lld 位歌手" = "%lld artists";
+"%lld 首歌" = "%lld songs";
+"封面流" = "Cover Flow";
+"专辑墙" = "Album Wall";
+"收藏的专辑" = "Saved Albums";
+"切换平台" = "Switch Platform";
+"切换平台（切换中…）" = "Switch Platform (Switching…)";
+"%@（暂无此专辑）" = "%@ (Album Unavailable)";
+"%@（暂无此歌手）" = "%@ (Artist Unavailable)";
+"%@没有找到这张专辑" = "This album was not found on %@";
+"%@没有找到这位歌手" = "This artist was not found on %@";
+"全部云盘" = "All Cloud Disks";
+"云盘来源" = "Cloud Source";
+"暂无可用的云盘" = "No Cloud Disk Available";
+"登录网易云音乐、QQ音乐或酷狗音乐后，可在这里查看云盘" = "Sign in to NetEase Cloud Music, QQ Music or Kugou Music to see your cloud disk here";
+"在更多操作中上传，将本地音乐添加到云盘" = "Upload local music to your cloud disk from More Actions";
+"正在上传音乐到%@，请保持应用打开…" = "Uploading music to %@. Keep the app open…";
+
+/* Downloads from custom sources */
+"请先在设置中导入并启用自定义音源" = "Import and enable a custom source in Settings first";
+"音源返回的音频格式不支持下载" = "The custom source returned an audio format that can’t be downloaded";
+"音源未提供文件大小" = "The custom source did not report the file size";
+"自定义音源未能提供此歌曲：%@" = "Custom sources couldn’t provide this song: %@";
+"下载说明" = "About Downloads";
+"同意并下载" = "Agree and Download";
+"Coda 不内置、不提供也不推荐任何音源，下载的音频只来自你自行导入的自定义音源。歌曲版权归权利人所有，下载内容仅供个人学习和欣赏，请勿传播；音源的合法性由你自行负责。" = "Coda includes, provides and recommends no sources; downloaded audio comes only from custom sources you import yourself. Songs belong to their rights holders. Downloads are for personal study and enjoyment only; do not redistribute them. You are responsible for the legality of your sources.";
+"Coda 不提供、也不推荐任何音源，导入的脚本及其访问的服务由你自行选择并承担责任，请遵守所在地法律法规。下载功能只使用这里启用的音源，下载内容仅供个人学习和欣赏，请勿传播。" = "Coda provides and recommends no sources. You choose, and are responsible for, the scripts you import and the services they reach; follow the laws where you live. Downloads use only the sources enabled here, for personal study and enjoyment only; do not redistribute them.";
+
+// Landscape Cover Flow
+"云盘" = "Cloud";
+"最近" = "Recent";
+"暂无歌单" = "No playlists";
+"暂无收藏的专辑" = "No saved albums";
+"暂无歌曲" = "No songs";
+
+/* Download source picker */
+"选择下载音源" = "Choose Download Source";
+"自动选择音源" = "Choose Source Automatically";
+"按指定音质自动选择" = "Automatically, at Quality";
+"按音源列表顺序查找，与直接下载相同。" = "Sources are tried in list order, the same as a direct download.";
+"正在加载音源" = "Loading source";
+"最佳" = "Best";
+"正在查询…" = "Checking…";
+"%.1f 秒" = "%.1f s";
+"实际为%@" = "Actually %@";
+"下载此版本" = "Download this version";
+"重新查询" = "Check Again";
+"下载…" = "Download…";
+"咪咕音乐" = "Migu Music";
+"音源「%@」已被删除" = "The source “%@” was removed.";
+"未在该平台找到这首歌" = "Song not found on this platform";
+"音源加载失败：%@" = "Couldn’t load the source: %@";
+"返回的下载地址无效" = "The source returned an invalid download address";
+
+/* Playback source picker */
+"音源优选" = "Best Source";
+"播放时自动优选" = "Pick Best Source Automatically";
+"切换到最佳音源" = "Switch to Best Source";
+"自动优选" = "Automatic";
+"开启后，每首歌开始播放时比对官方音源与自定义音源，自定义音源能提供更高音质时自动切换；已下载的歌曲不受影响。" = "When on, each song is compared across the official source and your custom sources as it starts, and moves to a custom source that offers higher quality. Downloaded songs are not affected.";
+"正在切换音源…" = "Switching source…";
+"官方音源 · %@" = "Official · %@";
+"官方音源暂无可播放音质" = "No playable quality from the official source";
+"当前：已下载的文件 · %@" = "Now: downloaded file · %@";
+"当前：%@ · %@ · %@" = "Now: %1$@ · %2$@ · %3$@";
+"当前：%@ · %@" = "Now: %1$@ · %2$@";
+"当前：官方音源 · %@" = "Now: official · %@";
+"正在比对官方音源与自定义音源…" = "Comparing the official source with custom sources…";
+"%@ · %@ · %@" = "%1$@ · %2$@ · %3$@";
+"没有可用的音源" = "No source available";
+"该音源暂时无法播放：%@" = "This source can’t play right now: %@";
+"已切换到自定义音源（%@）" = "Switched to a custom source (%@)";
+"已切换到官方音源（%@）" = "Switched to the official source (%@)";
+"未知音质" = "Unknown quality";
+"已找到更高音质，未查询" = "Not checked: a higher tier was found";
+"联网后才能切换音源" = "Connect to the internet to switch sources";
+"请先播放这首歌，再切换音源" = "Play the song first, then switch sources";
+"音源拒绝了下载请求：%@" = "The source refused the download: %@";
+"下载失败：%@" = "Download failed: %@";
+"连接音源超时，请稍后重试" = "The source timed out. Please retry later.";
+"无法连接音源服务器，请稍后重试" = "Couldn’t connect to the source server. Please retry later.";
+"网络连接中断，请重试" = "The network connection was lost. Please retry.";
+"设备未联网，请连接网络后重试" = "You’re offline. Connect to the internet and retry.";
+"当前网络不允许下载，请检查蜂窝数据设置" = "This network doesn’t allow downloads. Check your cellular data settings.";
+"音源返回的地址无效，请更换音源" = "The source returned an invalid address. Try another source.";
+"音源返回了无效数据，请重试或更换音源" = "The source returned invalid data. Retry or try another source.";
+"音源文件已失效，请重试或更换音源" = "The source file is no longer available. Retry or try another source.";
+"音源地址跳转异常，请更换音源" = "The source redirected incorrectly. Try another source.";
+"与音源的安全连接失败，请检查网络或更换音源" = "A secure connection to the source failed. Check your network or try another source.";
+"系统后台下载服务不可用，请保持应用在前台后重试" = "The system background download service is unavailable. Keep the app open and retry.";
+"系统无法保存下载文件，请检查存储空间后重试" = "The system couldn’t save the downloaded file. Check storage and retry.";
+"下载的数据无法解码，请重试" = "The downloaded data couldn’t be decoded. Please retry.";
+"音频文件过大，无法下载" = "The audio file is too large to download.";
+"通话中无法下载，请稍后重试" = "Downloads aren’t available during a call. Please retry later.";
+"无权访问，链接可能已过期，请重试" = "Access denied; the link may have expired. Please retry.";
+"音源文件不存在，请更换音源" = "The file doesn’t exist on the source. Try another source.";
+"请求过于频繁，请稍后重试" = "Too many requests. Please retry later.";
+"音源服务器出错，请稍后重试" = "The source server had an error. Please retry later.";
+"返回的不是音频，请更换音源" = "The source didn’t return audio. Try another source.";

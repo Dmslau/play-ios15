@@ -19,6 +19,7 @@ struct ArtistDetailView: View {
 
     private let player = PlayerService.shared
     @Environment(\.openDestination) private var openDestination
+    @Environment(\.replaceDestination) private var replaceDestination
     @EnvironmentObject private var account: AccountStore
     private var layout = ProfileDetailLayout()
 
@@ -118,6 +119,8 @@ struct ArtistDetailView: View {
                                   context: artist.map { .artist(id: artistID, name: $0.name) })
     }
 
+    private var provider: MusicProvider { account.provider(for: artistID) }
+
     private func load(force: Bool = true) async {
         guard !isUpdatingFollow else { return }
         let binding = MusicProviderContext.shared.authenticationKey
@@ -144,15 +147,15 @@ struct ArtistDetailView: View {
             isFollowed = response.artist.followed || account.likedArtists.contains { $0.id == artistID }
             isLoading = false
 
-            if account.provider == .qq, account.isLoggedIn {
-                let followed = try? await PlatformMusicAPI.shared.qqArtistFollowed(id: artistID)
+            if provider == .qq, account.isLoggedIn(on: provider) {
+                let followed = try? await MusicProviderContext.scope(.qq) { try await PlatformMusicAPI.shared.qqArtistFollowed(id: artistID) }
                 guard refreshGate.accepts(ticket), binding == MusicProviderContext.shared.authenticationKey else { return }
                 if let followed { isFollowed = followed }
-            } else if account.isLoggedIn {
+            } else if provider == account.provider, account.isLoggedIn {
                 await account.refreshSublists(force: force)
                 guard refreshGate.accepts(ticket), binding == MusicProviderContext.shared.authenticationKey else { return }
                 isFollowed = account.likedArtists.contains {
-                    $0.id == artistID || (account.provider == .kugou && $0.name == response.artist.name)
+                    $0.id == artistID || (provider == .kugou && $0.name == response.artist.name)
                 } || response.artist.followed
             }
             isLoadingFollow = false
@@ -163,7 +166,7 @@ struct ArtistDetailView: View {
                 albumPages.replace(result.hotAlbums, hasMore: result.more ?? (result.hotAlbums.count == 60))
             }
             catch { errorMessage = error.localizedDescription }
-            if account.isLoggedIn && account.provider.supports(.similarArtists) {
+            if account.isLoggedIn(on: provider) && provider.supports(.similarArtists) {
                 if let result = try? await NeteaseAPI.similarArtists(id: artistID) {
                     guard refreshGate.accepts(ticket), binding == MusicProviderContext.shared.authenticationKey else { return }
                     similar = result
@@ -188,17 +191,21 @@ struct ArtistDetailView: View {
             title: artist.name,
             subtitle: artist.alias.isEmpty ? String(localized: "歌手") : artist.alias.joined(separator: " / "),
             avatarURL: nil,
-            metadataText: account.provider == .netease ? "\(artist.musicSize) 首歌曲 · \(artist.albumSize) 张专辑" : "\(hotSongs.count) 首热门歌曲",
+            metadataText: provider == .netease ? "\(artist.musicSize) 首歌曲 · \(artist.albumSize) 张专辑" : "\(hotSongs.count) 首热门歌曲",
             circularArtwork: true, showsAvatar: false
         ) {
             detailActions(artist)
         }
     }
 
+    private func page(_ artist: ArtistSummary) -> PlatformPage {
+        .artist(artist, id: artistID, provider: provider)
+    }
+
     private func detailActions(_ artist: ArtistSummary, horizontalPadding: CGFloat? = nil) -> some View {
         PlaylistPrimaryActions(
             isSaved: isFollowed,
-            canSave: account.provider.supports(.collectionArtists) && account.isLoggedIn && !isLoadingFollow,
+            canSave: provider.supports(.collectionArtists) && account.isLoggedIn(on: provider) && !isLoadingFollow,
             canPlay: !hotSongs.isEmpty,
             isSaving: isUpdatingFollow,
             onToggleSaved: toggleFollow,
@@ -211,9 +218,11 @@ struct ArtistDetailView: View {
             horizontalPadding: horizontalPadding
         ) {
             Menu {
+                PlatformPageMenu(page: page(artist), replace: replaceDestination)
                 DownloadCollectionButton(tracks: hotSongs, owner: "artist:\(artistID)",
                                          name: "\(artist.name) · 热门单曲", menuPresentation: true)
             } label: { PlaylistMoreLabel() }
+            .preparesPlatforms(of: page(artist))
             .accessibilityLabel("更多操作")
             .accessibilityIdentifier("artistMoreActions")
         }
@@ -230,7 +239,7 @@ struct ArtistDetailView: View {
     }
 
     private func toggleFollow() {
-        guard !isUpdatingFollow, !isLoadingFollow, account.isLoggedIn else { return }
+        guard !isUpdatingFollow, !isLoadingFollow, account.isLoggedIn(on: provider) else { return }
         refreshGate.invalidate()
         isUpdatingFollow = true
         let target = !isFollowed
@@ -340,8 +349,10 @@ struct ArtistSectionView: View {
         do {
             switch section {
             case .songs:
-                if MusicProviderContext.shared.current == .qishui {
-                    let page = try await PlatformMusicAPI.shared.qishuiArtistTracks(id: artistID, limit: 50, offset: offset)
+                if AccountStore.shared.provider(for: artistID) == .qishui {
+                    let page = try await MusicProviderContext.scope(.qishui) {
+                        try await PlatformMusicAPI.shared.qishuiArtistTracks(id: artistID, limit: 50, offset: offset)
+                    }
                     try Task.checkCancellation()
                     artistName = page.name
                     songs += page.tracks

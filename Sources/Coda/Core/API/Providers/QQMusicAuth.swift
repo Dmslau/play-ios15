@@ -39,11 +39,11 @@ final class QQMusicAuth: ObservableObject {
         if persistsSession { defaults.removeObject(forKey: legacyVIPKey) }
         if persistsSession, let saved = defaults.dictionary(forKey: cookieKey) as? [String: String], !saved.isEmpty {
             cookies = saved
-            let savedNickname = defaults.string(forKey: nickKey) ?? ""
-            updatePublishedState {
-                self.isLoggedIn = true
-                self.nickname = savedNickname
-            }
+            // Set directly: nothing can observe the object before init returns, and
+            // hopping to the main thread here deadlocks when `shared` is first touched
+            // off the main thread while the main thread waits on the same lazy init.
+            isLoggedIn = true
+            nickname = defaults.string(forKey: nickKey) ?? ""
         }
     }
 
@@ -223,6 +223,12 @@ final class QQMusicAuth: ObservableObject {
     }
 
     /// QQ/微信账号 ID 转显示昵称；优先 ptlogin 下发的 ptnick_* / nick Cookie。
+    /// The "QQ音乐用户 <ID>" stand-in used until the real nickname is known.
+    static func isPlaceholderNickname(_ value: String) -> Bool {
+        let nick = value.replacingOccurrences(of: " ", with: "")
+        return nick.isEmpty || nick.hasPrefix("QQ音乐用户")
+    }
+
     static func fallbackNickname(_ dict: [String: String]) -> String {
         if let nick = ptNickname(dict) { return nick }
         // Older builds saved the undecoded ptnick hex as "nick"; never show that again.
@@ -269,6 +275,17 @@ final class QQMusicAuth: ObservableObject {
         handshakeCookies = []
         qrGeneration = UUID()
         let generation = qrGeneration
+        // The login page hands out pt_login_sig, which ptqrlogin must echo
+        // back as login_sig; without it QQ can report a code scanned and
+        // confirmed on the same device as expired or never confirmed.
+        if let xlogin = URL(string: "https://xui.ptlogin2.qq.com/cgi-bin/xlogin?appid=716027609&daid=383&style=33&login_text=%E7%99%BB%E5%BD%95&hide_title_bar=1&hide_border=1&target=self&s_url=https%3A%2F%2Fgraph.qq.com%2Foauth2.0%2Flogin_jump&pt_3rd_aid=100497308&theme=2&verify_theme=") {
+            var page = URLRequest(url: xlogin)
+            page.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
+            if let (_, response) = try? await session.data(for: page) {
+                try checkQR(generation)
+                collectCookies(from: response)
+            }
+        }
         var comps = URLComponents(string: "https://ssl.ptlogin2.qq.com/ptqrshow")!
         comps.queryItems = [
             URLQueryItem(name: "appid", value: "716027609"),
@@ -311,7 +328,7 @@ final class QQMusicAuth: ObservableObject {
             URLQueryItem(name: "action", value: "0-0-\(Int(Date().timeIntervalSince1970 * 1000))"),
             URLQueryItem(name: "js_ver", value: "22080914"),
             URLQueryItem(name: "js_type", value: "1"),
-            URLQueryItem(name: "login_sig", value: ""),
+            URLQueryItem(name: "login_sig", value: cookies["pt_login_sig"] ?? ""),
             URLQueryItem(name: "pt_uistyle", value: "40"),
             URLQueryItem(name: "aid", value: "716027609"),
             URLQueryItem(name: "daid", value: "383"),
@@ -321,7 +338,9 @@ final class QQMusicAuth: ObservableObject {
         var request = URLRequest(url: comps.url!)
         request.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
         request.setValue("https://xui.ptlogin2.qq.com/", forHTTPHeaderField: "Referer")
-        request.setValue("qrsig=\(qrsig)", forHTTPHeaderField: "Cookie")
+        var pollCookie = "qrsig=\(qrsig)"
+        if let sig = cookies["pt_login_sig"], !sig.isEmpty { pollCookie += "; pt_login_sig=\(sig)" }
+        request.setValue(pollCookie, forHTTPHeaderField: "Cookie")
         let (data, response) = try await session.data(for: request)
         try checkQR(generation)
         collectCookies(from: response)
@@ -610,7 +629,9 @@ final class QQMusicAuth: ObservableObject {
         var nick: String?
         var logo: String?
 
-        if let header = try? await QQMusicAPI.shared.loginProfileHeader() {
+        // This login's own credential: the instance may be a saved account other than the active session.
+        if let credential = collectionCredential,
+           let header = try? await QQMusicAPI.shared.loginProfileHeader(credential: credential) {
             nick = Self.usableNickname(header.name)
             logo = header.avatar.flatMap { Self.avatarURL(in: ["logo": $0]) }
         }

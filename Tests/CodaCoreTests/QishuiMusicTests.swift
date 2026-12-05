@@ -816,7 +816,7 @@ struct QishuiMusicTests {
     }
     @Test func capabilitiesHideUnsupportedNavigationAndMutations() {
         #expect(MusicProvider.qishui.homeDiscoverySlots == [.radios])
-        #expect(MusicProvider.qishui.exploreCategories == ["全部", "推荐歌单"])
+        #expect(ExploreCategory.all(of: [.qishui]).map(\.title) == ["推荐歌单"])
         #expect(SearchViewModel.supports(.playlists, provider: .qishui))
         #expect(SearchViewModel.supports(.artists, provider: .qishui))
         #expect(SearchViewModel.supports(.albums, provider: .qishui))
@@ -825,7 +825,7 @@ struct QishuiMusicTests {
         for feature: MusicServiceFeature in [.playlistCreation, .playlistDeletion, .playlistTrackAddition, .playlistChanges, .searchSuggestions, .playlistSubscriptions, .collectionAlbums, .collectionArtists, .recentPlays, .playbackReporting] {
             #expect(MusicProvider.qishui.supports(feature))
         }
-        for feature: MusicServiceFeature in [.downloads, .dailySongs, .personalFM, .cloud] {
+        for feature: MusicServiceFeature in [.dailySongs, .personalFM, .cloud] {
             #expect(!MusicProvider.qishui.supports(feature))
         }
     }

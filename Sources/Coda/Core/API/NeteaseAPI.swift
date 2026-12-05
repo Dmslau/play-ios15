@@ -65,16 +65,6 @@ enum NeteaseAPI {
         return try JSONDecoder().decode(QRCheckResponse.self, from: data)
     }
 
-    /// Sends an SMS verification code for phone-number login
-    /// (upstream: `/api/sms/captcha/sent`).
-    static func sendSMSCode(phone: String, countryCode: String = "86") async throws {
-        try MusicProviderContext.shared.requireNetease()
-        let data = try await client.api("/sms/captcha/sent",
-                                          ["ctcode": countryCode, "cellphone": phone,
-                                           "secrete": "music_middleuser_pclogin"])
-        _ = try client.decoded(CodeOnly.self, from: data)
-    }
-
     /// Phone-number login with an SMS code (upstream: `/api/w/login/cellphone`).
     /// Auth cookies arrive via Set-Cookie.
     static func loginCellphone(phone: String, captcha: String, countryCode: String = "86") async throws {
@@ -157,6 +147,9 @@ enum NeteaseAPI {
     }
 
     static func likeTrack(id: Int, like: Bool) async throws {
+        if let owner = await MusicProviderContext.shared.route(for: id) {
+            return try await MusicProviderContext.scope(owner) { try await likeTrack(id: id, like: like) }
+        }
         if MusicProviderContext.shared.current != .netease { try await PlatformMusicAPI.shared.like(id: id, liked: like); return }
         try MusicProviderContext.shared.requireNetease()
         guard id > 0 else { throw MusicProviderError.missingTrack }
@@ -176,8 +169,7 @@ enum NeteaseAPI {
         if MusicProviderContext.shared.current == .bodian { return try await PlatformMusicAPI.shared.bodianCollectedAlbums() }
         if MusicProviderContext.shared.current != .netease { return [] }
         try MusicProviderContext.shared.requireNetease()
-        return try await eapi(SublistResponse<AlbumSummary>.self, "/album/sublist",
-                        ["limit": limit, "offset": offset, "total": true]).data
+        return try await sublist("/album/sublist", limit: limit, offset: offset)
     }
 
     static func likedArtists(limit: Int = 500, offset: Int = 0) async throws -> [ArtistSummary] {
@@ -187,8 +179,22 @@ enum NeteaseAPI {
         if MusicProviderContext.shared.current == .bodian { return try await PlatformMusicAPI.shared.bodianFollowedArtists() }
         if MusicProviderContext.shared.current != .netease { return [] }
         try MusicProviderContext.shared.requireNetease()
-        return try await eapi(SublistResponse<ArtistSummary>.self, "/artist/sublist",
-                        ["limit": limit, "offset": offset, "total": true]).data
+        return try await sublist("/artist/sublist", limit: limit, offset: offset)
+    }
+
+    /// Every page of a saved list. A page that repeats what is known ends it.
+    private static func sublist<Item: Decodable & Identifiable>(_ path: String, limit: Int, offset: Int) async throws -> [Item] {
+        var items: [Item] = []
+        var seen: Set<Item.ID> = []
+        var next = offset
+        for _ in 0..<40 {
+            let page = try await eapi(SublistResponse<Item>.self, path, ["limit": limit, "offset": next, "total": true])
+            let fresh = page.data.filter { seen.insert($0.id).inserted }
+            items += fresh
+            next += page.data.count
+            guard !fresh.isEmpty, page.hasMore ?? (next < (page.count ?? 0)) else { break }
+        }
+        return items
     }
 
     struct PlayRecordResponse: Decodable {
@@ -324,6 +330,9 @@ enum NeteaseAPI {
     }
 
     static func dislikeRecommendedSong(id: Int) async throws -> Track {
+        if let owner = await MusicProviderContext.shared.route(for: id) {
+            return try await MusicProviderContext.scope(owner) { try await dislikeRecommendedSong(id: id) }
+        }
         try MusicProviderContext.shared.requireNetease()
         guard id > 0 else { throw MusicProviderError.missingTrack }
         return try await eapi(
@@ -339,6 +348,9 @@ enum NeteaseAPI {
     }
 
     static func playlistDetail(id: Int) async throws -> PlaylistDetailResponse {
+        if let owner = await MusicProviderContext.shared.route(for: id) {
+            return try await MusicProviderContext.scope(owner) { try await playlistDetail(id: id) }
+        }
         if MusicProviderContext.shared.current != .netease { return try await PlatformMusicAPI.shared.playlistDetail(id: id) }
         try MusicProviderContext.shared.requireNetease()
         guard id > 0 else { throw MusicProviderError.missingTrack }
@@ -348,6 +360,9 @@ enum NeteaseAPI {
 
     /// Fetch only the first ten chart entries while preserving chart order.
     static func toplistPreviewTracks(id: Int) async throws -> (tracks: [Track], previousRanks: [Int: Int], growthRatios: [Int: Double]) {
+        if let owner = await MusicProviderContext.shared.route(for: id) {
+            return try await MusicProviderContext.scope(owner) { try await toplistPreviewTracks(id: id) }
+        }
         if MusicProviderContext.shared.current != .netease { return try await PlatformMusicAPI.shared.toplistPreviewTracks(id: id) }
         try MusicProviderContext.shared.requireNetease()
         guard id > 0 else { throw MusicProviderError.missingTrack }
@@ -529,6 +544,9 @@ enum NeteaseAPI {
 
     /// Fetch metadata and the first song for the personalized radar cards.
     static func playlistBrief(id: Int, using client: NeteaseClient = .shared) async throws -> PlaylistBrief.Body {
+        if let owner = await MusicProviderContext.shared.route(for: id) {
+            return try await MusicProviderContext.scope(owner) { try await playlistBrief(id: id, using: client) }
+        }
         try MusicProviderContext.shared.requireNetease()
         guard id > 0 else { throw MusicProviderError.missingTrack }
         let data = try await client.eapi("/v6/playlist/detail", ["id": id, "n": 1, "s": 0])
@@ -541,6 +559,9 @@ enum NeteaseAPI {
     }
 
     static func songDetails(ids: [Int]) async throws -> SongDetailResponse {
+        if let owner = await MusicProviderContext.shared.route(for: ids.first) {
+            return try await MusicProviderContext.scope(owner) { try await songDetails(ids: ids) }
+        }
         if MusicProviderContext.shared.current != .netease { return .init(songs: try await MainActor.run { try ids.map { try PlatformMusicAPI.shared.register(PlatformMusicAPI.shared.song($0)) } }, privileges: nil) }
         try MusicProviderContext.shared.requireNetease()
         guard !ids.isEmpty else { return SongDetailResponse(songs: [], privileges: []) }
@@ -608,6 +629,9 @@ enum NeteaseAPI {
     }
 
     static func deletePlaylist(id: Int) async throws {
+        if let owner = await MusicProviderContext.shared.route(for: id) {
+            return try await MusicProviderContext.scope(owner) { try await deletePlaylist(id: id) }
+        }
         if MusicProviderContext.shared.current == .qq { try await PlatformMusicAPI.shared.deleteQQPlaylist(id: id); return }
         if MusicProviderContext.shared.current == .qishui { try await PlatformMusicAPI.shared.deleteQishuiPlaylist(id: id); return }
         if MusicProviderContext.shared.current == .bodian { try await PlatformMusicAPI.shared.deleteBodianPlaylist(id: id); return }
@@ -623,6 +647,9 @@ enum NeteaseAPI {
     }
 
     static func subscribePlaylist(id: Int, subscribe: Bool) async throws {
+        if let owner = await MusicProviderContext.shared.route(for: id) {
+            return try await MusicProviderContext.scope(owner) { try await subscribePlaylist(id: id, subscribe: subscribe) }
+        }
         if MusicProviderContext.shared.current == .kugou { try await PlatformMusicAPI.shared.subscribeKugouPlaylist(id: id, subscribe: subscribe); return }
         if MusicProviderContext.shared.current == .qq { try await PlatformMusicAPI.shared.subscribeQQPlaylist(id: id, subscribe: subscribe); return }
         if MusicProviderContext.shared.current == .qishui { try await PlatformMusicAPI.shared.setQishuiCollection(.playlist, id: id, saved: subscribe); return }
@@ -634,6 +661,9 @@ enum NeteaseAPI {
     }
 
     static func playlistTracks(op: String, playlistID: Int, trackIDs: [Int]) async throws {
+        if let owner = await MusicProviderContext.shared.route(for: playlistID) {
+            return try await MusicProviderContext.scope(owner) { try await playlistTracks(op: op, playlistID: playlistID, trackIDs: trackIDs) }
+        }
         if MusicProviderContext.shared.current == .qq {
             guard op == "add" || op == "del" else { throw MusicProviderError.unsupported }
             try await PlatformMusicAPI.shared.updateQQPlaylistTracks(id: playlistID, trackIDs: trackIDs, adding: op == "add")
@@ -691,6 +721,9 @@ enum NeteaseAPI {
 
     /// 心动模式 — generates a heartbeat-mode queue from a seed song in a playlist.
     static func intelligenceList(songID: Int, playlistID: Int) async throws -> [Track] {
+        if let owner = await MusicProviderContext.shared.route(for: songID) {
+            return try await MusicProviderContext.scope(owner) { try await intelligenceList(songID: songID, playlistID: playlistID) }
+        }
         try MusicProviderContext.shared.requireNetease()
         let resp = try await eapi(IntelligenceResponse.self, "/playmode/intelligence/list",
                                    ["songId": songID, "type": "fromPlayOne",
@@ -731,6 +764,9 @@ enum NeteaseAPI {
     }
 
     static func songAudioQualityOptions(id: Int) async throws -> [AudioQualityOption] {
+        if let owner = await MusicProviderContext.shared.route(for: id) {
+            return try await MusicProviderContext.scope(owner) { try await songAudioQualityOptions(id: id) }
+        }
         if MusicProviderContext.shared.current != .netease {
             return try await PlatformMusicAPI.shared.songAudioQualityOptions(id: id)
         }
@@ -755,6 +791,9 @@ enum NeteaseAPI {
     }
 
     static func songAudioQualities(id: Int) async throws -> [AudioQuality] {
+        if let owner = await MusicProviderContext.shared.route(for: id) {
+            return try await MusicProviderContext.scope(owner) { try await songAudioQualities(id: id) }
+        }
         if MusicProviderContext.shared.current != .netease {
             return try await PlatformMusicAPI.shared.songAudioQualities(id: id)
         }
@@ -769,6 +808,9 @@ enum NeteaseAPI {
     /// a higher request. Probe intermediate tiers only if they can improve it.
     static func preferredSongURL(id: Int, quality: AudioQuality, alwaysHighest: Bool,
                                  using client: NeteaseClient = .shared) async throws -> SongURLData? {
+        if let owner = await MusicProviderContext.shared.route(for: id) {
+            return try await MusicProviderContext.scope(owner) { try await preferredSongURL(id: id, quality: quality, alwaysHighest: alwaysHighest, using: client) }
+        }
         let context = MusicProviderContext.shared
         let ticket = context.ticket
         if context.current != .netease { return try await PlatformMusicAPI.shared.songURLs(ids: [id], level: quality.rawValue).first }
@@ -825,6 +867,9 @@ enum NeteaseAPI {
     }
 
     static func songURL(ids: [Int], level: String, using client: NeteaseClient = .shared) async throws -> [SongURLData] {
+        if let owner = await MusicProviderContext.shared.route(for: ids.first) {
+            return try await MusicProviderContext.scope(owner) { try await songURL(ids: ids, level: level, using: client) }
+        }
         let context = MusicProviderContext.shared
         let ticket = context.ticket
         if context.current != .netease { return try await PlatformMusicAPI.shared.songURLs(ids: ids, level: level) }
@@ -881,52 +926,11 @@ enum NeteaseAPI {
     /// Download eligibility is resolved independently of the playback URL.
     /// An injectable client lets the compatibility probe use an isolated cookie
     /// jar without reading or changing the listener's current login.
-    static func songDownloadResource(track: Track, level: String, accountScope: String,
-                                     client: NeteaseClient = .shared) async throws -> OfflineAudioResource {
-        if MusicProviderContext.shared.current == .kugou { return try await PlatformMusicAPI.shared.downloadResource(track: track, level: level, accountScope: accountScope) }
-        try MusicProviderContext.shared.requireNetease()
-        let data = try await songDownloadURL(id: track.id, level: level, client: client)
-        return try downloadResource(data: data, track: track, accountScope: accountScope)
-    }
-
-    static func songDownloadURL(id: Int, level: String, client: NeteaseClient = .shared) async throws -> SongURLData {
-        try MusicProviderContext.shared.requireNetease()
-        guard id > 0 else { throw MusicProviderError.missingTrack }
-        struct Response: Decodable { let data: SongURLData? }
-        let body = try await client.eapi("/song/enhance/download/url/v1",
-                                         ["id": id, "level": level, "immerseType": "c51"])
-        let response = try client.decoded(Response.self, from: body)
-        guard let data = response.data else { throw OfflineAudioError.unavailable }
-        return data
-    }
-
-    static func downloadResource(data: SongURLData, track: Track, accountScope: String) throws -> OfflineAudioResource {
-        guard data.id == track.id, data.code == 200, data.freeTrialInfo == nil,
-              let md5 = data.md5?.lowercased(), let quality = data.level,
-              let format = data.type.flatMap({ OfflineAudioFormat(rawValue: $0.lowercased()) }),
-              let rawURL = data.url, var components = URLComponents(string: rawURL),
-              ["http", "https"].contains(components.scheme?.lowercased() ?? ""),
-              components.host != nil else { throw OfflineAudioError.unavailable }
-        components.scheme = "https"
-        guard let url = components.url else { throw OfflineAudioError.invalidResource }
-        // Some download responses omit time, and some songs (cloud drive,
-        // simplified entries) omit dt. Whichever is known supplies the duration;
-        // when both are, they must agree, which also rejects a trial URL.
-        let responseDuration = data.time > 0 ? Double(data.time) / 1000 : 0
-        if responseDuration > 0, track.duration > 0, abs(responseDuration - track.duration) > max(2, track.duration * 0.03) {
-            throw OfflineAudioError.invalidAudio
-        }
-        let duration = track.duration > 0 ? track.duration : responseDuration
-        guard duration > 0 else { throw OfflineAudioError.unavailable }
-        let identity = OfflineAudioIdentity(accountScope: accountScope, trackID: track.id, source: "netease",
-                                            quality: quality, format: format, contentMD5: md5)
-        let descriptor = OfflineAudioDescriptor(identity: identity, byteCount: Int64(data.size), duration: duration)
-        try descriptor.validate()
-        return OfflineAudioResource(descriptor: descriptor, url: url)
-    }
-
     /// Same EAPI route, parameters and fallback contract as MeloX's neteaseLyrics.
     static func lyric(id: Int, using client: NeteaseClient = .shared) async throws -> LyricResponse {
+        if let owner = await MusicProviderContext.shared.route(for: id) {
+            return try await MusicProviderContext.scope(owner) { try await lyric(id: id, using: client) }
+        }
         try MusicProviderContext.shared.requireNetease()
         guard id > 0 else { throw MusicProviderError.missingTrack }
         do {
@@ -951,6 +955,9 @@ enum NeteaseAPI {
     }
 
     static func personalFM() async throws -> [Track] {
+        if let owner = MusicProviderContext.shared.fmProvider, owner != MusicProviderContext.shared.current {
+            return try await MusicProviderContext.scope(owner) { try await personalFM() }
+        }
         if MusicProviderContext.shared.current != .netease {
             guard MusicProviderContext.shared.current.supports(.personalFM) else { throw MusicProviderError.unsupported }
             return try await PlatformMusicAPI.shared.recommendations(fm: true)
@@ -960,6 +967,9 @@ enum NeteaseAPI {
     }
 
     static func fmTrash(id: Int) async throws {
+        if let owner = await MusicProviderContext.shared.route(for: id) {
+            return try await MusicProviderContext.scope(owner) { try await fmTrash(id: id) }
+        }
         try MusicProviderContext.shared.requireNetease()
         guard id > 0 else { throw MusicProviderError.missingTrack }
         _ = try await eapi(CodeOnly.self, "/radio/trash/add",
@@ -971,6 +981,9 @@ enum NeteaseAPI {
     }
 
     static func similarSongs(id: Int, limit: Int = 30) async throws -> [Track] {
+        if let owner = await MusicProviderContext.shared.route(for: id) {
+            return try await MusicProviderContext.scope(owner) { try await similarSongs(id: id, limit: limit) }
+        }
         if MusicProviderContext.shared.current == .qq { return try await PlatformMusicAPI.shared.qqSimilarSongs(id: id, limit: limit) }
         try MusicProviderContext.shared.requireNetease()
         guard id > 0 else { throw MusicProviderError.missingTrack }
@@ -981,6 +994,9 @@ enum NeteaseAPI {
     // MARK: - Albums
 
     static func album(id: Int) async throws -> AlbumDetailResponse {
+        if let owner = await MusicProviderContext.shared.route(for: id) {
+            return try await MusicProviderContext.scope(owner) { try await album(id: id) }
+        }
         if MusicProviderContext.shared.current != .netease { return try await PlatformMusicAPI.shared.album(id: id) }
         try MusicProviderContext.shared.requireNetease()
         guard id > 0 else { throw MusicProviderError.missingTrack }
@@ -1005,6 +1021,9 @@ enum NeteaseAPI {
     }
 
     static func albumDynamic(id: Int) async throws -> AlbumDynamicResponse {
+        if let owner = await MusicProviderContext.shared.route(for: id) {
+            return try await MusicProviderContext.scope(owner) { try await albumDynamic(id: id) }
+        }
         if MusicProviderContext.shared.current == .qq {
             return .init(isSub: try await PlatformMusicAPI.shared.qqAlbumSubscribed(id: id), subCount: nil)
         }
@@ -1017,6 +1036,9 @@ enum NeteaseAPI {
     }
 
     static func subscribeAlbum(id: Int, subscribe: Bool) async throws {
+        if let owner = await MusicProviderContext.shared.route(for: id) {
+            return try await MusicProviderContext.scope(owner) { try await subscribeAlbum(id: id, subscribe: subscribe) }
+        }
         if MusicProviderContext.shared.current == .qq { try await PlatformMusicAPI.shared.subscribeQQAlbum(id: id, subscribe: subscribe); return }
         if MusicProviderContext.shared.current == .qishui { try await PlatformMusicAPI.shared.setQishuiCollection(.album, id: id, saved: subscribe); return }
         if MusicProviderContext.shared.current == .bodian { try await PlatformMusicAPI.shared.setBodianCollection(.album, id: id, saved: subscribe); return }
@@ -1034,6 +1056,9 @@ enum NeteaseAPI {
     }
 
     static func artist(id: Int) async throws -> ArtistResponse {
+        if let owner = await MusicProviderContext.shared.route(for: id) {
+            return try await MusicProviderContext.scope(owner) { try await artist(id: id) }
+        }
         if MusicProviderContext.shared.current != .netease { return try await PlatformMusicAPI.shared.artist(id: id) }
         try MusicProviderContext.shared.requireNetease()
         guard id > 0 else { throw MusicProviderError.missingTrack }
@@ -1063,6 +1088,9 @@ enum NeteaseAPI {
     }
 
     static func artistAlbums(id: Int, limit: Int = 100, offset: Int = 0) async throws -> ArtistAlbumsResponse {
+        if let owner = await MusicProviderContext.shared.route(for: id) {
+            return try await MusicProviderContext.scope(owner) { try await artistAlbums(id: id, limit: limit, offset: offset) }
+        }
         if MusicProviderContext.shared.current != .netease { return try await PlatformMusicAPI.shared.artistAlbums(id: id, limit: limit, offset: offset) }
         try MusicProviderContext.shared.requireNetease()
         guard id > 0 else { throw MusicProviderError.missingTrack }
@@ -1076,6 +1104,9 @@ enum NeteaseAPI {
     }
 
     static func subscribeArtist(id: Int, subscribe: Bool, using client: NeteaseClient = .shared) async throws {
+        if let owner = await MusicProviderContext.shared.route(for: id) {
+            return try await MusicProviderContext.scope(owner) { try await subscribeArtist(id: id, subscribe: subscribe, using: client) }
+        }
         if MusicProviderContext.shared.current == .qq { try await PlatformMusicAPI.shared.followQQArtist(id: id, follow: subscribe); return }
         if MusicProviderContext.shared.current == .qishui { try await PlatformMusicAPI.shared.setQishuiCollection(.artist, id: id, saved: subscribe); return }
         if MusicProviderContext.shared.current == .bodian { try await PlatformMusicAPI.shared.setBodianCollection(.artist, id: id, saved: subscribe); return }
@@ -1113,6 +1144,9 @@ enum NeteaseAPI {
     }
 
     static func similarArtists(id: Int) async throws -> [ArtistSummary] {
+        if let owner = await MusicProviderContext.shared.route(for: id) {
+            return try await MusicProviderContext.scope(owner) { try await similarArtists(id: id) }
+        }
         if MusicProviderContext.shared.current == .qq { return try await PlatformMusicAPI.shared.qqSimilarArtists(id: id) }
         try MusicProviderContext.shared.requireNetease()
         guard id > 0 else { throw MusicProviderError.missingTrack }

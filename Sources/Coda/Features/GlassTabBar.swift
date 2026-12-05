@@ -8,8 +8,8 @@ extension IOSTab {
     /// Bottom navigation order shared by iPhone and compact windows.
     static let barItems: [GlassTabBar.Item] = [
         .init(tab: .home, title: "推荐", icon: "house"),
-        .init(tab: .search, title: "探索", icon: "magnifyingglass"),
-        .init(tab: .library, title: "我的", icon: "person.crop.circle"),
+        .init(tab: .search, title: "探索", icon: "safari"),
+        .init(tab: .library, title: "音乐库", icon: NavigationSymbol.library),
     ]
 }
 
@@ -114,9 +114,15 @@ struct GlassTabBar: View {
     private func itemLabel(_ item: GlassTabBar.Item) -> some View {
         let isSelected = selection == item.tab
         return VStack(spacing: 3) {
-            Image(systemName: item.icon)
-                .font(.system(size: 23, weight: .semibold))
-                .symbolVariant(.fill)
+            Group {
+                if item.icon == NavigationSymbol.library {
+                    LibraryStackIcon().frame(width: 26, height: 26)
+                } else {
+                    Image(systemName: item.icon)
+                        .font(.system(size: 23, weight: .semibold))
+                        .symbolVariant(.fill)
+                }
+            }
             Text(item.title)
                 .font(.system(size: 10, weight: .semibold))
         }
@@ -309,5 +315,101 @@ struct IOSMiniPlayerBar: View {
         #else
         withAnimation(AppAnimation.smooth) { player.showNowPlaying = true }
         #endif
+    }
+}
+
+/// Where the round buttons beside the mini player lead.
+enum LandscapeShortcut: Hashable {
+    case tab(IOSTab)
+    case library(Destination)
+
+    static let leading: [LandscapeShortcut] = [.tab(.home), .tab(.search), .tab(.library)]
+    static let trailing: [LandscapeShortcut] = [.library(.cloud), .library(.recents), .library(.downloaded), .library(.collections)]
+
+    var icon: String {
+        switch self {
+        case .tab(.home): return "house"
+        case .tab(.search): return "safari"
+        case .tab(.library): return NavigationSymbol.library
+        case .library(.cloud): return "icloud"
+        case .library(.recents): return "clock"
+        case .library(.downloaded): return "arrow.down"
+        default: return "star"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .tab(.home): return String(localized: "推荐")
+        case .tab(.search): return String(localized: "探索")
+        case .tab(.library): return String(localized: "音乐库")
+        case .library(.cloud): return String(localized: "云盘")
+        case .library(.recents): return String(localized: "最近")
+        case .library(.downloaded): return String(localized: "下载")
+        default: return String(localized: "收藏")
+        }
+    }
+}
+
+
+/// The iPhone's landscape chrome: round shortcuts on both sides of the mini player,
+/// in place of the tab bar. Laid out against the whole screen, so it sits the same
+/// over Cover Flow and over ordinary pages.
+struct LandscapeChromeBar: View {
+    static let height: CGFloat = 52
+    static let bottomInset: CGFloat = 12
+    /// Clears the notch and the rounded corners on either side.
+    static let sideInset: CGFloat = 52
+    /// What pages keep clear above the screen's bottom edge.
+    static let clearance: CGFloat = height + bottomInset
+
+    var current: LandscapeShortcut?
+    var transitionNamespace: Namespace.ID? = nil
+    let onSelect: (LandscapeShortcut) -> Void
+
+    private let side: CGFloat = 44
+
+    var body: some View {
+        HStack(spacing: 10) {
+            shortcuts(LandscapeShortcut.leading)
+            IOSMiniPlayerBar(presentation: .legacyOverlay)
+                .frame(maxWidth: 440)
+                .modifier(TransitionSource(namespace: transitionNamespace))
+            shortcuts(LandscapeShortcut.trailing)
+        }
+        .frame(height: Self.height)
+        .padding(.horizontal, Self.sideInset)
+        .padding(.bottom, Self.bottomInset)
+    }
+
+    private func shortcuts(_ items: [LandscapeShortcut]) -> some View {
+        HStack(spacing: 8) {
+            ForEach(items, id: \.self) { item in
+                let isCurrent = item == current
+                Button { onSelect(item) } label: {
+                    NavigationIcon(name: item.icon)
+                        .frame(width: 19, height: 19)
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(isCurrent ? Theme.accent : .primary)
+                        .frame(width: side, height: side)
+                        .compatGlass(interactive: true, in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(item.title)
+                .accessibilityAddTraits(isCurrent ? .isSelected : [])
+            }
+        }
+    }
+
+    private struct TransitionSource: ViewModifier {
+        let namespace: Namespace.ID?
+        func body(content: Content) -> some View {
+            #if os(iOS)
+            if let namespace { content.nowPlayingTransitionSource(in: namespace) } else { content }
+            #else
+            content
+            #endif
+        }
     }
 }

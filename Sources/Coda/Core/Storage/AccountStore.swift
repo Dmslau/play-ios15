@@ -21,7 +21,8 @@ final class AccountStore: ObservableObject {
         guard hasAuthCookie else { return nil }
         return "\(provider.rawValue):\(MusicProviderContext.shared.ticket)"
     }
-    var hasAuthCookie: Bool {
+    var hasAuthCookie: Bool { Self.hasSession(provider) }
+    static func hasSession(_ provider: MusicProvider) -> Bool {
         switch provider {
         case .netease: return NeteaseClient.shared.isLoggedIn
         case .qq: return QQMusicAuth.shared.isLoggedIn
@@ -80,6 +81,35 @@ final class AccountStore: ObservableObject {
         return userPlaylists.filter { $0.creator?.userId != uid }
     }
 
+    // MARK: - Aggregation
+
+    /// The platform an entity belongs to, or the base one when it is unknown.
+    func provider(for id: Int?) -> MusicProvider {
+        guard let id else { return provider }
+        return PlatformMusicAPI.shared.provider(ofID: id) ?? provider
+    }
+
+    func provider(for track: Track) -> MusicProvider { track.provider }
+
+    func isLoggedIn(on value: MusicProvider) -> Bool {
+        value == provider ? isLoggedIn : AggregateMode.shared.userID(of: value) != nil
+    }
+
+    func isSubscribed(playlistID: Int) -> Bool {
+        let owner = provider(for: playlistID)
+        guard owner != provider else { return subscribedPlaylists.contains { $0.id == playlistID } }
+        return AggregateMode.shared.playlists(of: owner).contains {
+            $0.id == playlistID && !AggregateMode.shared.isCreated($0, on: owner)
+        }
+    }
+
+    func createdPlaylists(on value: MusicProvider) -> [PlaylistSummary] {
+        guard value != provider else { return createdPlaylists }
+        return AggregateMode.shared.playlists(of: value).filter {
+            !$0.isLikedSongsList && AggregateMode.shared.isCreated($0, on: value)
+        }
+    }
+
     private init() {
         if provider == .netease, let snapshot = AccountSnapshotStorage.shared.load(fingerprint: NeteaseClient.shared.authenticationFingerprint) {
             profile = snapshot.profile
@@ -102,14 +132,14 @@ final class AccountStore: ObservableObject {
         likedTrackIDs = []; userPlaylists = []; likedAlbums = []; likedArtists = []
         libraryRefresh.invalidate(); sublistsRefresh.invalidate()
         SidebarResources.resetAccount()
-        PlayerService.shared.activateAccount(scope: offlineScope)
-        DownloadManager.shared.activate(accountScope: offlineScope)
         await bootstrap()
     }
 
     /// Called at launch and after login succeeds.
     func bootstrap() async {
         observeLibraryNetwork()
+        // Adopting another base account bootstraps that one instead.
+        if await AggregateMode.shared.adoptBase() { return }
         if provider != .netease { await bootstrapPlatform(); return }
         bootstrapGeneration += 1
         let generation = bootstrapGeneration
@@ -131,7 +161,14 @@ final class AccountStore: ObservableObject {
         await refreshLibrary()
     }
 
+    /// Refreshes the base platform and every other enabled one.
     func refreshLibrary(force: Bool = true) async {
+        async let others: Void = AggregateMode.shared.refresh(force: force)
+        await refreshActiveLibrary(force: force)
+        await others
+    }
+
+    private func refreshActiveLibrary(force: Bool) async {
         if provider != .netease { await refreshPlatformLibrary(force: force); return }
         guard let uid = authenticatedAccountID else { return }
         let authentication = NeteaseClient.shared.authenticationFingerprint
@@ -218,10 +255,14 @@ final class AccountStore: ObservableObject {
         mutationRevision += 1
         libraryRefresh.invalidate()
         sublistsRefresh.invalidate()
+        AggregateMode.shared.invalidate()
+        AggregateCollections.shared.invalidate()
         libraryRevision += 1
     }
 
     func insertCreatedPlaylist(_ playlist: PlaylistSummary) {
+        let owner = provider(for: playlist.id)
+        guard owner == provider else { AggregateMode.shared.insert(playlist, on: owner); return }
         // A library fetch started before creation must not overwrite this result.
         libraryRefresh.invalidate()
         userPlaylists = [playlist] + userPlaylists.filter { $0.id != playlist.id }
@@ -229,19 +270,25 @@ final class AccountStore: ObservableObject {
 
     func renameCreatedPlaylist(id: Int, name: String) {
         invalidateLibrary()
+        let owner = provider(for: id)
+        guard owner == provider else { AggregateMode.shared.rename(playlistID: id, name: name, on: owner); return }
         if let index = userPlaylists.firstIndex(where: { $0.id == id }) { userPlaylists[index].name = name }
     }
 
     func removeCreatedPlaylist(id: Int) {
         invalidateLibrary()
+        let owner = provider(for: id)
+        guard owner == provider else { AggregateMode.shared.remove(playlistID: id, on: owner); return }
         userPlaylists.removeAll { $0.id == id }
     }
 
     func isLiked(_ trackID: Int) -> Bool {
-        likedTrackIDs.contains(trackID)
+        likedTrackIDs.contains(trackID) || AggregateMode.shared.isLiked(trackID)
     }
 
     func toggleLike(trackID: Int) async {
+        let owner = provider(for: trackID)
+        guard owner == provider else { await AggregateMode.shared.toggleLike(trackID: trackID, on: owner); return }
         guard provider.supportsFavoriteChanges else { return }
         guard isLoggedIn else {
             ToastCenter.shared.show(String(localized: "登录后即可收藏歌曲"))
@@ -282,6 +329,14 @@ final class AccountStore: ObservableObject {
     /// Revoke by default. A login another device still offers is kept alive
     /// for it; sync still withdraws this device's record after sign-out.
     func logout() async throws {
+        do { try await signOut() } catch {
+            await AggregateMode.shared.adoptBase()
+            throw error
+        }
+        await AggregateMode.shared.adoptBase()
+    }
+
+    private func signOut() async throws {
         try MusicAccountManager.shared.forgetCurrent()
         PlayerService.shared.resetForMusicAccountChange()
         if provider != .netease {
@@ -409,6 +464,8 @@ final class AccountStore: ObservableObject {
                 likedTrackIDs = []
             }
             if provider == .qishui || provider == .qq || provider == .bodian { NowPlayingManager.shared.refreshLikeState() }
+            let covered = userPlaylists.map(PlatformMusicAPI.shared.applyingLikedCover)
+            if covered != userPlaylists { userPlaylists = covered }
             success = true
             sublistsError = nil
             libraryRevision += 1
@@ -430,9 +487,7 @@ final class AccountStore: ObservableObject {
             userPlaylists = []
             likedAlbums = []
             likedArtists = []
-            PlayerService.shared.activateAccount(scope: offlineScope)
         }
-        DownloadManager.shared.activate(accountScope: offlineScope)
     }
 
     private func saveSnapshot() {

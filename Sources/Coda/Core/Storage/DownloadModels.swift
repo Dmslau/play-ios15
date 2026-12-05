@@ -1,8 +1,15 @@
 import Foundation
 
 enum DownloadStatus: String, Codable {
-    case queued, resolving, downloading, waitingNetwork, paused, waitingAccount
+    case queued, resolving, downloading, waitingNetwork, paused
     case verifying, complete, failed, unavailable, cancelled
+
+    /// Catalogs from builds that tied downloads to an account may still hold
+    /// `waitingAccount`; such a job simply queues again.
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = Self(rawValue: raw) ?? .queued
+    }
 
     var label: String {
         switch self {
@@ -11,7 +18,6 @@ enum DownloadStatus: String, Codable {
         case .downloading: return String(localized: "下载中")
         case .waitingNetwork: return String(localized: "等待可用网络")
         case .paused: return String(localized: "已暂停")
-        case .waitingAccount: return String(localized: "等待登录原账号")
         case .verifying: return String(localized: "校验中")
         case .complete: return String(localized: "已下载")
         case .failed: return String(localized: "下载失败")
@@ -27,7 +33,6 @@ enum DownloadStatus: String, Codable {
 
 struct DownloadJob: Codable, Identifiable {
     let id: UUID
-    let accountScope: String
     let track: Track
     let quality: String
     var owners: Set<String>
@@ -44,11 +49,12 @@ struct DownloadJob: Codable, Identifiable {
     var errorMessage: String?
     var metadataPending = true
     var retries = 0
+    /// The source the user picked for this song; nil lets every source race.
+    var pin: CustomSourcePin?
     let createdAt: Date
 
-    init(scope: String, track: Track, quality: String, owner: String, allowsMetered: Bool) {
+    init(track: Track, quality: String, owner: String, allowsMetered: Bool) {
         id = UUID()
-        accountScope = scope
         self.track = track
         self.quality = quality
         owners = [owner]
@@ -76,7 +82,6 @@ struct DownloadJob: Codable, Identifiable {
 
 struct DownloadCollection: Codable, Identifiable {
     let id: String
-    let accountScope: String
     let name: String
     let tracks: [Track]
     let savedAt: Date

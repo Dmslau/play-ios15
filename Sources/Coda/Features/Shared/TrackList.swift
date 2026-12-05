@@ -49,6 +49,38 @@ private final class TrackRowPlaybackState: ObservableObject {
 
 // MARK: - Row
 
+private struct DenseTrackRowsKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// Song rows use the compact home metrics.
+    var denseTrackRows: Bool {
+        get { self[DenseTrackRowsKey.self] }
+        set { self[DenseTrackRowsKey.self] = newValue }
+    }
+}
+
+private struct TrackVersionsKey: EnvironmentKey {
+    static let defaultValue: [Int: [AggregateSearch.Hit<Track>]] = [:]
+}
+extension EnvironmentValues {
+    /// The platforms offering each listed song, the listed one first.
+    var trackVersions: [Int: [AggregateSearch.Hit<Track>]] {
+        get { self[TrackVersionsKey.self] }
+        set { self[TrackVersionsKey.self] = newValue }
+    }
+}
+
+private struct ShowsTrackPlatformMarksKey: EnvironmentKey {
+    static let defaultValue = true
+}
+extension EnvironmentValues {
+    /// Whether rows mark the platforms in `trackVersions`; the versions still
+    /// drive the playing state and the version menu when hidden.
+    var showsTrackPlatformMarks: Bool {
+        get { self[ShowsTrackPlatformMarksKey.self] }
+        set { self[ShowsTrackPlatformMarksKey.self] = newValue }
+    }
+}
+
 struct TrackRow: View {
     /// Shared with the home chart header to keep its disclosure on the rank centerline.
     static let chartRankColumnWidth: CGFloat = 52
@@ -81,12 +113,20 @@ struct TrackRow: View {
     @Environment(\.colorScheme) private var colorScheme
     @ScaledMetric(relativeTo: .body) private var compactArtworkSize: CGFloat = Theme.Layout.trackArtworkSize
     @ScaledMetric(relativeTo: .body) private var compactRowHeight: CGFloat = Theme.Layout.trackRowHeight
+    @ScaledMetric(relativeTo: .body) private var denseArtworkSize: CGFloat = Theme.Layout.denseTrackArtworkSize
+    @ScaledMetric(relativeTo: .body) private var denseRowHeight: CGFloat = Theme.Layout.denseTrackRowHeight
+    @Environment(\.denseTrackRows) private var denseRows
+    @Environment(\.trackVersions) private var trackVersions
+    @Environment(\.showsTrackPlatformMarks) private var showsPlatformMarks
     @ScaledMetric(relativeTo: .body) private var compactAlbumRowHeight: CGFloat = 50
     // Native cells retain this view graph when rebound to another song. Scope
     // transient state and asynchronous completions to the song they belong to.
     @State private var hoveredTrackID: Int?
     #if os(iOS)
     @State private var addToPlaylistTrack: Track?
+    /// The song whose row is showing the tap highlight (cell-reuse safe).
+    @State private var tapHighlightTrackID: Int?
+    @State private var tapHighlightTask: Task<Void, Never>?
     #endif
     @State private var reducingRecommendationIDs: Set<Int> = []
     /// Only this track's download state, so another row's transfer cannot
@@ -119,7 +159,11 @@ struct TrackRow: View {
         _downloadState = ObservedObject(wrappedValue: DownloadManager.shared.trackState(for: track.id))
     }
 
-    private var isCurrent: Bool { playback.snapshot.trackID == track.id }
+    private var versions: [AggregateSearch.Hit<Track>] { trackVersions[track.id] ?? [] }
+    private var isCurrent: Bool {
+        guard let playing = playback.snapshot.trackID else { return false }
+        return playing == track.id || versions.contains { $0.item.id == playing }
+    }
     private var isHovering: Bool { hoveredTrackID == track.id }
     private var isReducingRecommendation: Bool { reducingRecommendationIDs.contains(track.id) }
     private var isOffline: Bool { downloadState.isOffline }
@@ -154,17 +198,20 @@ struct TrackRow: View {
                 artwork
             }
 
-            VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+            VStack(alignment: .leading, spacing: denseRows ? Theme.Spacing.micro : Theme.Spacing.tight) {
                 songTitle
                     .lineLimit(1)
                     .truncationMode(.tail)
-                if showsAlbumSubtitle, !track.album.name.isEmpty {
-                    Text("\(track.artistNames)\(!isCompact && style == .likedMusic ? " · " : " - ")\(track.album.name)")
-                        .font(Theme.Typography.secondary)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                } else {
-                    artistLinks
+                HStack(spacing: Theme.Spacing.tight + 2) {
+                    if showsPlatformMarks { PlatformMarkRow(providers: versions.map(\.provider), size: 14) }
+                    if showsAlbumSubtitle, !track.album.name.isEmpty {
+                        Text("\(track.artistNames)\(!isCompact && style == .likedMusic ? " · " : " - ")\(track.album.name)")
+                            .font(Theme.Typography.secondary)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    } else {
+                        artistLinks
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -212,10 +259,16 @@ struct TrackRow: View {
             }
         }
         .padding(.horizontal, Theme.Layout.trackRowHorizontalInset)
-        .padding(.vertical, Theme.Spacing.small)
+        .padding(.vertical, denseRows ? Theme.Spacing.tight : Theme.Spacing.small)
         // Keep the row and its virtual scroll extent in agreement (#3).
         .frame(height: rowHeight)
         .opacity(isPlayable && !needsNetwork ? 1 : 0.45)
+        #if os(iOS)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.Radius.standard, style: .continuous)
+                .fill(.primary.opacity(tapHighlightTrackID == track.id ? 0.08 : 0))
+        )
+        #endif
         .contentShape(Rectangle())
         .scrollAwareHover { hovering in
             // Scrolling moves many rows beneath the pointer. Avoid starting a
@@ -228,6 +281,7 @@ struct TrackRow: View {
         }
         #else
         .onTapGesture {
+            flashTapHighlight()
             playSelectedTrack()
         }
         #endif
@@ -241,9 +295,30 @@ struct TrackRow: View {
             hoveredTrackID = nil
             #if os(iOS)
             addToPlaylistTrack = nil
+            tapHighlightTask?.cancel()
+            tapHighlightTask = nil
+            tapHighlightTrackID = nil
             #endif
         }
     }
+
+    #if os(iOS)
+    /// Table-cell style select-then-fade, since the row is a tap gesture and
+    /// has no pressed state of its own.
+    private func flashTapHighlight() {
+        let id = track.id
+        tapHighlightTask?.cancel()
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) { tapHighlightTrackID = id }
+        tapHighlightTask = Task { @MainActor in
+            do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+            withAnimation(.easeOut(duration: 0.4)) {
+                if tapHighlightTrackID == id { tapHighlightTrackID = nil }
+            }
+        }
+    }
+    #endif
 
     private func playSelectedTrack() {
         if needsNetwork { ToastCenter.shared.show(String(localized: "此歌曲需要联网播放")) }
@@ -256,7 +331,7 @@ struct TrackRow: View {
         Button(action: onPlay) {
             artworkImage
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableButtonStyle(pressScale: 0.92))
         .disabled(!isPlayable)
         .accessibilityLabel("播放：\(track.name)")
         #else
@@ -278,7 +353,7 @@ struct TrackRow: View {
     private var artworkImage: some View {
         if isCompact {
             CachedAsyncImage(url: track.album.picUrl?.resizedImageURL(160), animated: false)
-                .frame(width: compactArtworkSize, height: compactArtworkSize)
+                .frame(width: artworkSize, height: artworkSize)
                 #if os(iOS)
                 .compositingGroup()
                 #endif
@@ -326,7 +401,10 @@ struct TrackRow: View {
         #endif
     }
 
+    private var artworkSize: CGFloat { denseRows ? denseArtworkSize : compactArtworkSize }
+
     private var rowHeight: CGFloat {
+        if denseRows { return denseRowHeight }
         if isCompact { return compactRowHeight }
         if style == .likedMusic { return 64 }
         if style == .albumTrack {
@@ -378,7 +456,7 @@ struct TrackRow: View {
             #else
             TrackDownloadButton(track: track, isVisible: false)
             #endif
-            if showsLikeButton && account.provider.supportsFavoriteChanges {
+            if showsLikeButton && account.provider(for: track).supportsFavoriteChanges {
                 let liked = account.isLiked(track.id)
                 PlayerHeartIcon(liked: liked, size: 18)
                     .frame(width: 24, height: 24)
@@ -471,17 +549,24 @@ struct TrackRow: View {
         Button("下一首播放") {
             player.addToPlayNext(track)
         }
+        if versions.count > 1 {
+            Menu("播放平台") {
+                ForEach(versions, id: \.provider) { version in
+                    Button(version.provider.name) { player.play(tracks: [version.item], source: .none) }
+                }
+            }
+        }
         Divider()
-        if account.provider == .qq {
+        if account.provider(for: track) == .qq {
             Button("歌曲相关内容") { openDestination(.qqBrowse(.songRelated(track.id))) }
         }
         let liked = account.isLiked(track.id)
-        if account.provider.supportsFavoriteChanges {
+        if account.provider(for: track).supportsFavoriteChanges {
         Button(liked ? String(localized: "从「我喜欢」中移除") : String(localized: "添加到「我喜欢」")) {
             Task { await account.toggleLike(trackID: track.id) }
         }
         }
-        if account.provider.supports(.playlistTrackAddition) {
+        if account.provider(for: track).supports(.playlistTrackAddition) {
         Button("收藏到歌单…") {
             #if os(macOS)
             AddToPlaylistPresenter.shared.track = track
@@ -565,9 +650,10 @@ struct TrackRow: View {
 /// happened.
 struct PlayingIndicator: View {
     var animating: Bool
+    var color: Color = Theme.accent
 
     var body: some View {
-        SpectrumBars(animating: animating)
+        SpectrumBars(animating: animating, color: color)
             .frame(width: SpectrumBarsView.width, height: SpectrumBarsView.maxHeight)
     }
 }
@@ -575,7 +661,8 @@ struct PlayingIndicator: View {
 #if os(macOS)
 private struct SpectrumBars: NSViewRepresentable {
     var animating: Bool
-    func makeNSView(context: Context) -> SpectrumBarsView { SpectrumBarsView() }
+    let color: Color
+    func makeNSView(context: Context) -> SpectrumBarsView { SpectrumBarsView(color: color) }
     func updateNSView(_ view: SpectrumBarsView, context: Context) {
         view.animating = animating
     }
@@ -586,7 +673,8 @@ private struct SpectrumBars: NSViewRepresentable {
 #else
 private struct SpectrumBars: UIViewRepresentable {
     var animating: Bool
-    func makeUIView(context: Context) -> SpectrumBarsView { SpectrumBarsView() }
+    let color: Color
+    func makeUIView(context: Context) -> SpectrumBarsView { SpectrumBarsView(color: color) }
     func updateUIView(_ view: SpectrumBarsView, context: Context) {
         view.animating = animating
     }
@@ -616,12 +704,12 @@ final class SpectrumBarsView: PlatformView {
         }
     }
 
-    init() {
+    init(color: Color = Theme.accent) {
         super.init(frame: CGRect(x: 0, y: 0, width: Self.width, height: Self.maxHeight))
         #if os(macOS)
         wantsLayer = true
         #endif
-        buildBars()
+        buildBars(color: color)
     }
 
     @available(*, unavailable)
@@ -632,9 +720,9 @@ final class SpectrumBarsView: PlatformView {
     /// `NSView.layer` is optional; `UIView.layer` is not.
     private var hostLayer: CALayer? { layer }
 
-    private func buildBars() {
+    private func buildBars(color: Color) {
         guard let host = hostLayer else { return }
-        let color = PlatformColor(Theme.accent).cgColor
+        let color = PlatformColor(color).cgColor
         for _ in 0..<AudioSpectrum.bandCount {
             let bar = CALayer()
             bar.backgroundColor = color
@@ -766,6 +854,9 @@ struct TrackListView: View {
     var source: PlaySource = .none
     /// The place this list belongs to, for the Dock menu's recents.
     var context: PlayContext?
+    /// Queue started by tapping a row; defaults to the displayed tracks, so a
+    /// filtered list can still play its whole collection.
+    var playbackQueue: [Track]?
     var removableFromPlaylistID: Int?
     var onRemoved: ((Track) -> Void)?
     var onDeleteFromCloud: ((Track) -> Void)?
@@ -850,7 +941,7 @@ struct TrackListView: View {
                 : { replacement in recommendationHandler?(track, replacement) },
             onDeleteFromCloud: onDeleteFromCloud
         ) {
-            player.play(tracks: tracks, source: source, startAt: track,
+            player.play(tracks: playbackQueue ?? tracks, source: source, startAt: track,
                         context: context)
         }
         return VStack(spacing: 0) {

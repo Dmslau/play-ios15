@@ -11,7 +11,7 @@ enum MusicServiceFeature: String, CaseIterable {
     case searchSongs, searchArtists, searchAlbums, searchPlaylists, searchSuggestions
     case albumDetail, artistDetail, artistAlbums, similarArtists
     case playback, playbackReporting, audioQualities, lyrics, comments, commentChanges
-    case playlistCreation, playlistDeletion, playlistTrackAddition, playlistChanges, playlistSubscriptions, recentPlays, cloud, cloudChanges, downloads
+    case playlistCreation, playlistDeletion, playlistTrackAddition, playlistChanges, playlistSubscriptions, recentPlays, cloud, cloudChanges
 }
 
 struct MusicServiceMapping {
@@ -82,13 +82,43 @@ enum MusicServiceCatalog {
         .recentPlays: .init(netease: "recentSongs / playRecords", qq: nil, kugou: "recentSongPlays / playhistory/v1/get_songs", qishui: "GET luna/pc/me/recently-played-media", bodian: "GET playlist/history/page (sourceType 1)"),
         .cloud: .init(netease: "cloudSongs", qq: "WeiyunMusicRead.GetMatchAudio", kugou: "cloudLibrary / userCloudURL", kugouNote: "列表、容量与播放"),
         .cloudChanges: .init(netease: "cloudUpload / cloudDelete", qq: nil, kugou: "uploadCloudFile / deleteCloudSongs (add_files / del_files)"),
-        .downloads: .init(netease: "songDownloadResource", qq: nil, kugou: "downloadResource / v5/url", kugouNote: "仅完整且可校验的曲库音频；不提供云盘下载"),
     ]
+}
+
+/// A module one platform puts on the home page.
+enum HomeModule: Hashable {
+    /// Songs similar to the liked ones.
+    case similar
+    case discovery(HomeDiscoverySlot)
+    case scenes, albums, artists
+
+    var id: String {
+        switch self {
+        case .similar: return "similar"
+        case .discovery(let slot): return "discovery:\(slot.rawValue)"
+        case .scenes: return "scenes"
+        case .albums: return "albums"
+        case .artists: return "artists"
+        }
+    }
 }
 
 extension MusicProvider {
     func supports(_ feature: MusicServiceFeature) -> Bool {
         MusicServiceCatalog.mappings[feature]?.endpoint(for: self) != nil
+    }
+    /// What each platform puts on the home page. A module without content is
+    /// left out, and so are all modules of a disabled platform.
+    var homeModules: [HomeModule] {
+        switch self {
+        case .netease: return [.similar, .discovery(.trending), .discovery(.regional), .discovery(.playlists), .albums, .artists]
+        case .qq: return [.similar, .discovery(.newSongs), .discovery(.playlists), .discovery(.radios), .albums, .artists]
+        case .kugou: return [.discovery(.trending), .discovery(.forYou), .discovery(.newSongs), .discovery(.hiddenGems),
+                             .discovery(.playlists), .albums, .artists]
+        case .qishui: return [.scenes, .discovery(.radios)]
+        case .bodian: return [.discovery(.encounterSongs), .discovery(.similarSongs), .discovery(.personalPlaylists),
+                              .discovery(.treasurePlaylists), .discovery(.themePlaylists)]
+        }
     }
     var homeDiscoverySlots: [HomeDiscoverySlot] {
         if self == .qishui { return [.radios] }

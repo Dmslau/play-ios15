@@ -1,3 +1,4 @@
+import QuartzCore
 import SwiftUI
 
 /// Design tokens: color, radius, spacing, layout metrics.
@@ -104,20 +105,21 @@ enum Theme {
         static let detailActionHeight: CGFloat = 56
         static let trackRowHeight: CGFloat = 64
         static let trackArtworkSize: CGFloat = 48
+        /// Home song shelves pack their rows closer than library lists.
+        static let denseTrackRowHeight: CGFloat = 56
+        static let denseTrackArtworkSize: CGFloat = 44
         static let trackRowHorizontalInset = Spacing.control
         /// Align row content, including its internal inset, to the page edge.
         static var trackListInset: CGFloat { contentInset - trackRowHorizontalInset }
-        /// Home song shelves use one column width on Mac, iPad and iPhone:
+        /// Every horizontal song shelf uses one column width on Mac, iPad and iPhone:
         /// the width of a 393pt-wide iPhone's column (393 − 2×8 − 20pt peek).
-        static let homeSongColumnWidth: CGFloat = 357
+        static let songShelfColumnWidth: CGFloat = 357
+        /// Narrow windows shrink the column so it, and the next column's peek, still fit.
+        static func songShelfColumnWidth(available: CGFloat, peek: CGFloat) -> CGFloat {
+            max(1, min(songShelfColumnWidth, available - peek))
+        }
         /// Cover cards everywhere match the home radar cards.
         static let cardSize: CGFloat = 178
-        static func fittedShelfCardSize(availableWidth: CGFloat, leadingInset: CGFloat, spacing: CGFloat = 16) -> CGFloat {
-            let usableWidth = availableWidth - leadingInset - spacing
-            // A zero-width proposal while the split view is resizing still needs one 1pt card.
-            let visibleCount = max(1, Int(ceil((usableWidth + spacing) / (cardSize + spacing))))
-            return max(1, (usableWidth - CGFloat(visibleCount - 1) * spacing) / CGFloat(visibleCount))
-        }
         /// Row height for a shelf of cover cards: artwork, then up to two lines
         /// of title and one of subtitle.
         static let coverShelfHeight: CGFloat = cardSize + 96
@@ -182,6 +184,14 @@ enum AppAnimation {
     static let spring = Animation.spring(response: 0.35, dampingFraction: 0.7)
     static let bouncy = Animation.spring(response: 0.4, dampingFraction: 0.6)
     static let snappy = Animation.spring(response: 0.25, dampingFraction: 0.8)
+
+    /// 左右推入：iPhone 底栏、横屏快捷栏与 Cover Flow 换行共用同一时长和曲线，
+    /// SwiftUI 位移、`CATransition` 推入与 Core Animation 换行因此步调一致。
+    enum PageSlide {
+        static let duration: Double = 0.38
+        static var animation: Animation { .timingCurve(0.32, 0.72, 0, 1, duration: duration) }
+        static var timing: CAMediaTimingFunction { CAMediaTimingFunction(controlPoints: 0.32, 0.72, 0, 1) }
+    }
 
     static let staggerDelay = 0.04
     static let maxStaggerDelay = 0.4

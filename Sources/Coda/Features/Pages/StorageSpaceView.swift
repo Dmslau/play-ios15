@@ -57,6 +57,15 @@ struct StorageSpaceSections: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("storageManageDownloads")
 
+                Picker(selection: $settings.downloadQuality) {
+                    ForEach(DownloadQuality.allCases) { choice in
+                        Text(choice.displayName).tag(choice)
+                    }
+                } label: {
+                    Label("下载音质", systemImage: "waveform")
+                }
+                .accessibilityIdentifier("storageDownloadQuality")
+
                 ForEach(StorageItem.visible, id: \.self) { item in
                     itemRow(item)
                 }
@@ -101,9 +110,6 @@ struct StorageSpaceSections: View {
                 Text("存储空间")
             } footer: {
                 VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                    if let other = model.snapshot?.otherAccountDownloads, other > 0 {
-                        Text("其他账号的下载占用 \(format(other))。")
-                    }
                     Text("可删除的项目会在需要时重新获取或生成；最近 10 分钟内写入的歌曲与临时文件会暂时保留。账号资料在退出登录后删除，下载索引随已下载歌曲一同删除。")
                 }
                 .font(Theme.Typography.caption)

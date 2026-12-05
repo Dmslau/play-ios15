@@ -144,21 +144,6 @@ struct KugouCloudLibraryTests {
         return try JSONDecoder().decode(Track.self, from: JSONSerialization.data(withJSONObject: object))
     }
 
-    @Test func downloadRequiresCompleteResourceMetadataAndRejectsTrials() throws {
-        let track = try downloadTrack()
-        let valid: [String: Any] = ["status": 1, "hash": String(repeating: "a", count: 32), "fileSize": 3238553,
-            "timeLength": 202, "extName": "mp3", "bitRate": 128000, "url": ["https://audio.example/full.mp3"]]
-        let resource = try KugouMusicAPI.downloadResource(json: valid, track: track, accountScope: "kugou:12345")
-        #expect(resource.descriptor.identity.source == "kugou")
-        #expect(resource.descriptor.identity.trackID == -123)
-        #expect(resource.descriptor.identity.quality == "standard")
-        for mutation: [String: Any] in [["timeLength": 30], ["is_free_part": 1], ["hash": ""], ["fileSize": 0], ["status": 3], ["url": ["file:///private.mp3"]]] {
-            let invalid = valid.merging(mutation) { _, new in new }
-            #expect(throws: (any Error).self) { try KugouMusicAPI.downloadResource(json: invalid, track: track, accountScope: "kugou:12345") }
-        }
-        #expect(throws: OfflineAudioError.invalidResource) { try KugouMusicAPI.downloadResource(json: valid, track: track, accountScope: "netease:12345") }
-    }
-
     @Test func kugouDownloadsCanBeAcquiredOfflineOnlyByTheirAccount() async throws {
         let fixture = try OfflineAudioFixture()
         let store = fixture.store()

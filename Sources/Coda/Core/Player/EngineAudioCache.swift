@@ -75,6 +75,27 @@ actor EngineAudioCache {
             .max { $0.modified < $1.modified }?.url
     }
 
+    /// Every complete cached file of the track with the key it was stored
+    /// under, newest first: lets playback use a copy before asking the
+    /// network which key it would get.
+    func cachedEntries(trackID: Int) -> [(key: Key, url: URL)] {
+        let prefix = "\(trackID)-"
+        return allFiles()
+            .filter { $0.url.lastPathComponent.hasPrefix(prefix) && !Self.isAuxiliary($0.url) }
+            .sorted { $0.modified > $1.modified }
+            .compactMap { entry in
+                let name = entry.url.deletingPathExtension().lastPathComponent.dropFirst(prefix.count)
+                guard let dash = name.firstIndex(of: "-") else { return nil }
+                let level = String(name[..<dash])
+                var source = String(name[name.index(after: dash)...])
+                // `sanitize` turned the ':' of "unblock:<source>" into '_'.
+                if source.hasPrefix("unblock_") { source = "unblock:" + source.dropFirst("unblock_".count) }
+                let ext = entry.url.pathExtension
+                guard !level.isEmpty, !source.isEmpty, !ext.isEmpty else { return nil }
+                return (Key(trackID: trackID, level: level, source: source, fileExtension: ext), entry.url)
+            }
+    }
+
     /// Tracks with a complete cached file, for offline availability.
     func cachedTrackIDs() -> Set<Int> {
         Set(allFiles().compactMap { entry in

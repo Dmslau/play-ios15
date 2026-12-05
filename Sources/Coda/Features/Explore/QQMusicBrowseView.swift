@@ -52,7 +52,7 @@ struct QQMusicBrowseView: View {
                 if loading {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 120)
                 } else if let error {
-                    ErrorStateView(message: error) { Task { await load() } }
+                    ErrorStateView(message: error) { Task { await MusicProviderContext.scope(.qq) { await load() } } }
                 } else if tracks.isEmpty, playlists.isEmpty, versions.isEmpty, labels.isEmpty, favoriteCount == nil {
                     EmptyStateView(icon: "music.note", title: "暂无内容", subtitle: "")
                 }
@@ -62,7 +62,8 @@ struct QQMusicBrowseView: View {
             .pageHeaderTopPadding(Theme.Spacing.component)
         }
         .appRootNavigationTitle(title)
-        .task { await load() }
+        // Opened from QQ songs, which may play beside other platforms.
+        .task { await MusicProviderContext.scope(.qq) { await load() } }
     }
 
     @MainActor
@@ -77,7 +78,6 @@ struct QQMusicBrowseView: View {
         labels = []
         favoriteCount = nil
         do {
-            let api = QQMusicAPI.shared
             let platform = PlatformMusicAPI.shared
             switch kind {
             case .songRelated(let id):

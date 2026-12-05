@@ -49,7 +49,7 @@ struct PlaylistCreator: Codable, Hashable {
 struct PlaylistSummary: Codable, Hashable, Identifiable {
     let id: Int
     var name: String
-    let coverURL: String?
+    var coverURL: String?
     let playCount: Int
     let trackCount: Int
     let updateTime: Int?
@@ -535,7 +535,10 @@ enum Formatters {
 
     static func duration(_ seconds: TimeInterval) -> String {
         let total = Int(seconds.rounded())
-        return String(format: "%d:%02d", total / 60, total % 60)
+        // The player's time labels redraw 30 times a second; avoid `String(format:)`.
+        guard total >= 0 else { return String(format: "%d:%02d", total / 60, total % 60) }
+        let secs = total % 60
+        return "\(total / 60):\(secs < 10 ? "0" : "")\(secs)"
     }
 
     static func longDuration(_ seconds: TimeInterval) -> String {
@@ -564,6 +567,10 @@ extension String {
             .contains { host == $0 || host.hasSuffix("." + $0) }
     }
     func resizedImageURL(_ size: Int) -> URL? {
+        // A liked-playlist cover keeps its local marker across CDN resizing.
+        if let marked = URL(string: self), marked.isLikedPlaylistCover {
+            return marked.removingLikedPlaylistCoverMarker.absoluteString.resizedImageURL(size)?.markedAsLikedPlaylistCover
+        }
         guard size > 0, var components = URLComponents(string: self) else { return nil }
         if components.scheme == "http" { components.scheme = "https" }
         let host = components.host?.lowercased() ?? ""
@@ -601,15 +608,39 @@ extension String {
 }
 
 extension URL {
+    private static let likedPlaylistCoverToken = "coda-liked-cover"
+
+    private var localFragmentTokens: [String] {
+        fragment?.split(separator: ",").map(String.init) ?? []
+    }
+
+    /// Local marker (never sent to the CDN): `ImageCache` draws the NetEase-style
+    /// heart over this cover, so every playlist surface shows the same artwork.
+    var isLikedPlaylistCover: Bool { localFragmentTokens.contains(Self.likedPlaylistCoverToken) }
+
+    var markedAsLikedPlaylistCover: URL {
+        guard !isLikedPlaylistCover, var components = URLComponents(url: self, resolvingAgainstBaseURL: false) else { return self }
+        components.fragment = (localFragmentTokens + [Self.likedPlaylistCoverToken]).joined(separator: ",")
+        return components.url ?? self
+    }
+
+    var removingLikedPlaylistCoverMarker: URL {
+        guard isLikedPlaylistCover, var components = URLComponents(url: self, resolvingAgainstBaseURL: false) else { return self }
+        let rest = localFragmentTokens.filter { $0 != Self.likedPlaylistCoverToken }
+        components.fragment = rest.isEmpty ? nil : rest.joined(separator: ",")
+        return components.url ?? self
+    }
+
     var localImagePixelLimit: Int? {
         let prefix = "coda-image-pixels="
         guard String.isByteDanceImageHost(host?.lowercased() ?? ""),
-              let fragment, fragment.hasPrefix(prefix),
-              let limit = Int(fragment.dropFirst(prefix.count)), limit > 0 else { return nil }
+              let token = localFragmentTokens.first(where: { $0.hasPrefix(prefix) }),
+              let limit = Int(token.dropFirst(prefix.count)), limit > 0 else { return nil }
         return limit
     }
 
     var imageSourceURL: URL {
+        if isLikedPlaylistCover { return removingLikedPlaylistCoverMarker.imageSourceURL }
         guard localImagePixelLimit != nil,
               var components = URLComponents(url: self, resolvingAgainstBaseURL: false) else { return self }
         components.fragment = nil

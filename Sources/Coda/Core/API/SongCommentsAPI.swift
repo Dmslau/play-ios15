@@ -4,6 +4,9 @@ extension NeteaseAPI {
     static func songComments(id: Int, sort: SongCommentSort, offset: Int = 0,
                              before: Double = 0, limit: Int = 20,
                              using client: NeteaseClient = .shared) async throws -> SongCommentsPage {
+        if let owner = await MusicProviderContext.shared.route(for: id) {
+            return try await MusicProviderContext.scope(owner) { try await songComments(id: id, sort: sort, offset: offset, before: before, limit: limit, using: client) }
+        }
         if MusicProviderContext.shared.current != .netease {
             return try await PlatformMusicAPI.shared.comments(id: id, sort: sort, offset: offset, limit: limit)
         }
@@ -17,6 +20,9 @@ extension NeteaseAPI {
 
     static func likeSongComment(trackID: Int, commentID: Int, like: Bool,
                                 using client: NeteaseClient = .shared) async throws {
+        if let owner = await MusicProviderContext.shared.route(for: trackID) {
+            return try await MusicProviderContext.scope(owner) { try await likeSongComment(trackID: trackID, commentID: commentID, like: like, using: client) }
+        }
         try MusicProviderContext.shared.requireNetease()
         guard client.isLoggedIn else { throw NeteaseAPIError.needLogin }
         let data = try await client.weapi("/v1/comment/\(like ? "like" : "unlike")",
@@ -26,6 +32,9 @@ extension NeteaseAPI {
 
     static func sendSongComment(trackID: Int, content: String, replyingTo commentID: Int? = nil,
                                 using client: NeteaseClient = .shared) async throws {
+        if let owner = await MusicProviderContext.shared.route(for: trackID) {
+            return try await MusicProviderContext.scope(owner) { try await sendSongComment(trackID: trackID, content: content, replyingTo: commentID, using: client) }
+        }
         try MusicProviderContext.shared.requireNetease()
         guard client.isLoggedIn else { throw NeteaseAPIError.needLogin }
         let text = content.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -40,6 +49,9 @@ extension NeteaseAPI {
 
     static func deleteSongComment(trackID: Int, commentID: Int,
                                   using client: NeteaseClient = .shared) async throws {
+        if let owner = await MusicProviderContext.shared.route(for: trackID) {
+            return try await MusicProviderContext.scope(owner) { try await deleteSongComment(trackID: trackID, commentID: commentID, using: client) }
+        }
         try MusicProviderContext.shared.requireNetease()
         guard client.isLoggedIn else { throw NeteaseAPIError.needLogin }
         let data = try await client.eapi("/resource/comments/delete",

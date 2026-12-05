@@ -63,13 +63,14 @@ struct PlaylistCoverCard: View {
     var subtitle: String?
     var size: CGFloat = Theme.Layout.cardSize
     var cornerRadius: CGFloat = Theme.Radius.cover
+    var badge: MusicProvider?
     var onPlay: (() -> Void)?
 
     var body: some View {
         CoverCardBody(coverURL: playlist.coverURL?.resizedImageURL(384),
                       playlistID: playlist.id, title: playlist.name, subtitle: subtitle,
                       playCount: playlist.playCount, size: size, cornerRadius: cornerRadius,
-                      reservesTitleSpace: true, onPlay: onPlay)
+                      reservesTitleSpace: true, badge: badge, onPlay: onPlay)
     }
 }
 
@@ -187,38 +188,6 @@ struct ErrorStateView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(Theme.Layout.emptyStateInset)
-    }
-}
-
-/// Replaces a home section whose content the platform only serves to signed-in
-/// accounts, so guests see why it is missing and how to unlock it.
-struct HomeLoginPrompt: View {
-    let message: String
-    var expired = false
-    var minHeight: CGFloat = 160
-    @EnvironmentObject private var account: AccountStore
-    @Environment(\.openLogin) private var openLogin
-
-    var body: some View {
-        VStack(spacing: Theme.Spacing.control) {
-            Image(systemName: expired ? "person.crop.circle.badge.exclamationmark" : "person.crop.circle")
-                .font(.system(size: 32))
-                .foregroundStyle(.tertiary)
-            Text(expired ? String(localized: "\(account.provider.name)登录已失效") : String(localized: "登录\(account.provider.name)后查看"))
-                .font(Theme.Typography.cardTitle)
-            Text(message)
-                .font(Theme.Typography.secondary)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Button(expired ? String(localized: "重新登录") : String(localized: "登录\(account.provider.name)"), action: openLogin)
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.accent)
-                .padding(.top, Theme.Spacing.small)
-        }
-        .frame(maxWidth: .infinity, minHeight: minHeight)
-        .padding(Theme.Spacing.component)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("homeLoginPrompt")
     }
 }
 

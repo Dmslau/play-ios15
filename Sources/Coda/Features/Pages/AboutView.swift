@@ -113,7 +113,10 @@ private struct AboutHeader: View {
     }
 }
 
-private struct AppIconImage: View {
+/// Also the sidebar's identity mark.
+struct AppIconImage: View {
+    var cornerRadius: CGFloat = 16
+
     var body: some View {
         #if os(macOS)
         Image(nsImage: NSApp.applicationIconImage)
@@ -124,7 +127,7 @@ private struct AppIconImage: View {
             Image(uiImage: icon)
                 .resizable()
                 .scaledToFit()
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         } else {
             Image(systemName: "music.note")
                 .font(.system(size: 40, weight: .semibold))

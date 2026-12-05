@@ -23,6 +23,7 @@ struct AlbumDetailView: View {
     @EnvironmentObject private var account: AccountStore
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.replaceDestination) private var replaceDestination
 
     private var isCompact: Bool { phoneLayout.isEnabled }
 
@@ -54,6 +55,8 @@ struct AlbumDetailView: View {
         .panelRefresh(key: "album:\(albumID):\(account.libraryRevision):\(MusicProviderContext.shared.authenticationKey ?? "guest")") { force in
             if downloads.network.connected || savedCollectionID == nil { await load(force: force) }
         }
+        .phoneCoverFlow(title: album?.name ?? "", tracks: displayedTracks, isLoading: isLoading && errorMessage == nil, cover: album?.picUrl, source: .album(albumID),
+                        context: album.map { .album(id: albumID, name: $0.name) })
         .safeAreaInset(edge: .top) {
             PanelRefreshFailure(message: album == nil || savedCollectionID != nil ? nil : errorMessage) {
                 Task { await load() }
@@ -83,6 +86,7 @@ struct AlbumDetailView: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                 if let album {
                     albumHeader(album)
+                        .aboveHorizontalScroller()
                 } else if isLoading {
                     loadingHeader
                     MusicLibraryLoadingView(rowsPerColumn: usesPlaylistStyle ? 6 : 7,
@@ -128,6 +132,18 @@ struct AlbumDetailView: View {
         #endif
     }
 
+    private var provider: MusicProvider { account.provider(for: albumID) }
+
+    private var isCollected: Bool {
+        guard provider == account.provider else { return AggregateCollections.shared.isCollected(album: albumID) }
+        return account.likedAlbums.contains { $0.id == albumID }
+    }
+
+    private func refreshCollection(force: Bool) async {
+        guard provider == account.provider else { await AggregateCollections.shared.load(provider, force: force); return }
+        await account.refreshSublists(force: force)
+    }
+
     private func load(force: Bool = true) async {
         guard !isSubscribing else { return }
         let binding = MusicProviderContext.shared.authenticationKey
@@ -151,13 +167,13 @@ struct AlbumDetailView: View {
             guard refreshGate.accepts(ticket), binding == MusicProviderContext.shared.authenticationKey else { return }
             album = response.album
             tracks = response.songs
-            if account.provider != .qq { isLoading = false }
-            if account.provider == .qq { isSubscribed = account.likedAlbums.contains { $0.id == albumID } }
-            if account.provider == .qishui, account.isLoggedIn {
-                await account.refreshSublists(force: force)
+            if provider != .qq { isLoading = false }
+            if provider == .qq { isSubscribed = isCollected }
+            if provider == .qishui, account.isLoggedIn(on: provider) {
+                await refreshCollection(force: force)
                 guard refreshGate.accepts(ticket), binding == MusicProviderContext.shared.authenticationKey else { return }
-                isSubscribed = account.likedAlbums.contains { $0.id == albumID }
-            } else if account.provider.supports(.collectionAlbums), account.isLoggedIn, let dynamic = try? await NeteaseAPI.albumDynamic(id: albumID) {
+                isSubscribed = isCollected
+            } else if provider.supports(.collectionAlbums), account.isLoggedIn(on: provider), let dynamic = try? await NeteaseAPI.albumDynamic(id: albumID) {
                 guard refreshGate.accepts(ticket), binding == MusicProviderContext.shared.authenticationKey else { return }
                 isSubscribed = dynamic.isSub ?? false
             }
@@ -175,6 +191,10 @@ struct AlbumDetailView: View {
         }
     }
 
+    private func page(_ album: AlbumDetail) -> PlatformPage {
+        .album(album, id: albumID, tracks: tracks, provider: provider)
+    }
+
     @ViewBuilder
     private func albumHeader(_ album: AlbumDetail) -> some View {
         PlaylistHeader(
@@ -186,7 +206,7 @@ struct AlbumDetailView: View {
             searchPlaceholder: String(localized: "在专辑中搜索")
         ) {
             PlaylistPrimaryActions(
-                isSaved: isSubscribed, canSave: account.provider.supports(.collectionAlbums) && account.isLoggedIn && !isLoading,
+                isSaved: isSubscribed, canSave: provider.supports(.collectionAlbums) && account.isLoggedIn(on: provider) && !isLoading,
                 canPlay: !displayedTracks.isEmpty, isSaving: isSubscribing,
                 onToggleSaved: toggleSubscribe,
                 onPlayAll: {
@@ -207,9 +227,11 @@ struct AlbumDetailView: View {
                             Label("专辑简介", systemImage: "text.alignleft")
                         }
                     }
+                    PlatformPageMenu(page: page(album), replace: replaceDestination)
                     DownloadCollectionButton(tracks: tracks, owner: "album:\(albumID)",
                                              name: album.name, menuPresentation: true)
                 } label: { PlaylistMoreLabel() }
+                .preparesPlatforms(of: page(album))
                 .accessibilityLabel("更多操作")
                 .accessibilityIdentifier("albumMoreActions")
             }
@@ -250,7 +272,7 @@ struct AlbumDetailView: View {
                 guard binding == MusicProviderContext.shared.authenticationKey else { return }
                 isSubscribed = target
                 ToastCenter.shared.show(isSubscribed ? String(localized: "已收藏专辑") : String(localized: "已取消收藏"))
-                if account.provider == .qishui || account.provider == .qq { await account.refreshSublists() }
+                if provider == .qishui || provider == .qq { await refreshCollection(force: true) }
             } catch {
                 guard binding == MusicProviderContext.shared.authenticationKey else { return }
                 ToastCenter.shared.show(error.localizedDescription)

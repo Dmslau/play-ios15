@@ -14,6 +14,8 @@ final class PlatformMusicAPI {
         var charts: Set<Int> = []
         var pendingCreated: [Int: ProviderPlaylist]? = nil
         var pendingDeleted: [String: Set<Int>]? = nil
+        /// First-song cover of each platform's 「我喜欢」, keyed by playlist ID.
+        var likedCovers: [Int: String]? = nil
     }
     private let url = CodaPaths.applicationSupport.appendingPathComponent("platform-catalog.json")
     private var loadedCatalog: Catalog?
@@ -71,6 +73,15 @@ final class PlatformMusicAPI {
     }
     var provider: MusicProvider { MusicProviderContext.shared.current }
     private func source(_ source: ProviderSongSource) -> MusicProvider { MusicProvider(rawValue: source.rawValue) ?? .netease }
+    /// The platform that issued an ID. NetEase IDs are positive; the others are hashed
+    /// to negative IDs and recorded in the catalog.
+    func provider(ofID id: Int) -> MusicProvider? {
+        if id > 0 { return .netease }
+        guard id < 0 else { return nil }
+        let origin = catalog.songs[id]?.source ?? catalog.playlists[id]?.source
+            ?? catalog.albums[id]?.source ?? catalog.artists[id]?.source
+        return origin.map(source)
+    }
     private func persist() {
         saveAfter = .now + .milliseconds(500)
         guard saveTask == nil else { return }
@@ -233,7 +244,8 @@ final class PlatformMusicAPI {
         catalog.playlists[id] = metadata
         if chart { catalog.charts.insert(id) }
         persist()
-        var object: [String: Any] = ["id": id, "name": item.name, "coverImgUrl": item.coverURL?.absoluteString ?? "",
+        var object: [String: Any] = ["id": id, "name": item.name,
+            "coverImgUrl": likedCover(for: id) ?? item.coverURL?.absoluteString ?? "",
             "trackCount": item.trackCount, "specialType": liked ? 5 : 0]
         object["subscribed"] = item.isSubscribed ?? false
         if (item.isOwned ?? owned), let profile = AccountStore.shared.profile {
@@ -335,6 +347,30 @@ final class PlatformMusicAPI {
         return merged.visible
     }
 
+    /// NetEase draws 「我喜欢」 as its first song's cover with a heart; the
+    /// other platforms get the same artwork, composed by `ImageCache`.
+    private func likedCover(for id: Int) -> String? {
+        guard let cover = catalog.likedCovers?[id], let url = URL(string: cover) else { return nil }
+        return url.markedAsLikedPlaylistCover.absoluteString
+    }
+
+    private func rememberLikedCover(id: Int, firstTrack: Track?) {
+        let cover = PlaylistCoverSource.firstValid([firstTrack?.album.picUrl])
+        guard catalog.likedCovers?[id] != cover else { return }
+        var covers = catalog.likedCovers ?? [:]
+        covers[id] = cover
+        catalog.likedCovers = covers.isEmpty ? nil : covers
+        persist()
+    }
+
+    /// Library lists are fetched before the liked songs; refresh their cover afterwards.
+    func applyingLikedCover(_ playlist: PlaylistSummary) -> PlaylistSummary {
+        guard playlist.id < 0, let cover = likedCover(for: playlist.id), cover != playlist.coverURL else { return playlist }
+        var updated = playlist
+        updated.coverURL = cover
+        return updated
+    }
+
     private func isFavoritesPlaylist(_ item: ProviderPlaylist) -> Bool {
         if item.source == .qishui { return item.qishui?.type == 1 }
         if item.source == .bodian { return item.bodian != nil && item.bodian?.playlistID == BodianMusicAPI.shared.favoritesID }
@@ -378,7 +414,7 @@ final class PlatformMusicAPI {
                     if metadata.qishui?.type == 0 { metadata.qishui = reference }
                     item = metadata
                 }
-                item.isSubscribed = AccountStore.shared.subscribedPlaylists.contains { $0.id == id }
+                item.isSubscribed = AccountStore.shared.isSubscribed(playlistID: id)
             }
         } else if provider == .bodian {
             guard let reference = item.bodian else { throw MusicProviderError.missingTrack }
@@ -399,7 +435,7 @@ final class PlatformMusicAPI {
                 metadata.isOwned = item.isOwned
                 item = metadata
             }
-            item.isSubscribed = AccountStore.shared.subscribedPlaylists.contains { $0.id == id }
+            item.isSubscribed = AccountStore.shared.isSubscribed(playlistID: id)
             }
         } else if catalog.charts.contains(id) {
             songs = try await (provider == .qq ? QQMusicAPI.shared.topListSongs(topid: item.id, limit: 100) : KugouMusicAPI.shared.rankSongs(rankID: item.id))
@@ -414,6 +450,7 @@ final class PlatformMusicAPI {
         try MusicProviderContext.shared.check(ticket)
         let mapped = try tracks(songs)
         let liked = provider == .qishui || provider == .bodian ? isFavoritesPlaylist(item) : item.id == QQMusicAPI.qqLikedPlaylistID
+        if isFavoritesPlaylist(item), !isQishuiChart(id) { rememberLikedCover(id: id, firstTrack: mapped.first) }
         let owned: Bool
         switch provider {
         case .qishui: owned = QishuiMusicAPI.shared.isLoggedIn && (liked || item.ownerID == QishuiMusicAPI.shared.userID)
@@ -429,12 +466,15 @@ final class PlatformMusicAPI {
     }
 
     func restoredPlaySource(_ source: PlaySource) -> PlaySource {
-        guard provider == .qishui, case .playlist(let id) = source,
+        guard case .playlist(let id) = source,
               let reference = catalog.playlists[id]?.qishui, let radio = reference.radio else { return source }
         return .qishuiFeed(QishuiMusicAPI.shared.feedState(.radio(id: reference.playlistID, radio)), playlistID: id)
     }
 
     func isQQRadio(_ id: Int) -> Bool { catalog.playlists[id]?.isQQRadio == true }
+
+    /// 「潮趣日推」, the same songs as Bodian's daily recommendations.
+    func isBodianDaily(_ id: Int) -> Bool { catalog.playlists[id]?.bodian?.aiIndex == 0 }
 
     /// Charts, AI playlists and 「我喜欢」 cannot be saved to the library.
     func isBodianCollectible(_ id: Int) -> Bool {
@@ -659,7 +699,10 @@ final class PlatformMusicAPI {
             return try await playlistDetail(id: liked.id).playlist.tracks
         }
         try MusicProviderContext.shared.check(ticket)
-        return try tracks(songs)
+        let mapped = try tracks(songs)
+        rememberLikedCover(id: Self.identifier(provider: .qq, kind: "playlist", value: String(QQMusicAPI.qqLikedPlaylistID)),
+                           firstTrack: mapped.first)
+        return mapped
     }
     func like(id: Int, liked: Bool) async throws {
         guard provider.supportsFavoriteChanges else { throw MusicProviderError.unsupported }
@@ -994,17 +1037,6 @@ final class PlatformMusicAPI {
         guard item.kugouCloud != nil else { throw MusicProviderError.missingTrack }
         try await KugouMusicAPI.shared.deleteCloudSongs([item])
         try MusicProviderContext.shared.check(ticket)
-    }
-
-    func downloadResource(track: Track, level: String, accountScope: String) async throws -> OfflineAudioResource {
-        guard provider == .kugou, accountScope == AccountStore.shared.offlineScope else { throw MusicProviderError.unsupported }
-        let ticket = MusicProviderContext.shared.ticket
-        restore(track)
-        let item = try song(track.id)
-        let result = try await KugouMusicAPI.shared.downloadResource(song: item, track: track, level: level, accountScope: accountScope)
-        try MusicProviderContext.shared.check(ticket)
-        guard accountScope == AccountStore.shared.offlineScope else { throw CancellationError() }
-        return result
     }
 
     func lyric(id: Int) async throws -> LyricResponse {

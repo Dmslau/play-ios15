@@ -35,25 +35,6 @@ struct KugouLibraryLiveTests {
         let cloud = try await api.cloudLibrary()
         #expect(cloud.maxBytes != nil)
         print("Kugou read audit: history=\(history.count), week=\(week.count), all=\(all.count), cloud=\(cloud.songs.count)")
-        var found: (Track, OfflineAudioResource)?
-        for entry in history.prefix(8) {
-        let song = entry.song
-        var object: [String: Any] = ["id": -123, "name": song.name, "dt": Int(song.duration * 1000)]
-        object["platformSong"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(song))
-        let track = try JSONDecoder().decode(Track.self, from: JSONSerialization.data(withJSONObject: object))
-        do {
-            let resource = try await api.downloadResource(song: song, track: track, level: "standard", accountScope: "kugou:live-audit")
-            found = (track, resource); break
-        } catch OfflineAudioError.unavailable { continue }
-        }
-        let (_, resource) = try #require(found)
-        let (audio, response) = try await URLSession.shared.data(from: resource.url)
-        #expect((response as? HTTPURLResponse)?.statusCode == 200)
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("coda-kugou-audit-\(UUID()).\(resource.descriptor.identity.format.rawValue)")
-        defer { try? FileManager.default.removeItem(at: file) }
-        try audio.write(to: file)
-        try OfflineAudioValidator.validate(url: file, descriptor: resource.descriptor)
-        print("Kugou complete download: size, MD5 and decoded duration verified")
     }
 }
 #endif

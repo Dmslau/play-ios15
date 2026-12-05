@@ -141,19 +141,3 @@ protocol UnblockSource: Sendable {
     /// Every tier this source serves for the recording, titled like the platform menus.
     func qualityOptions(_ query: UnblockQuery) async throws -> [AudioQualityOption]
 }
-
-enum AudioSourceProviderError: LocalizedError {
-    case invalidResponse
-    case invalidURL
-    case missingBitrate
-    case missingStreamURL
-
-    var errorDescription: String? {
-        switch self {
-        case .invalidResponse: return "Invalid audio-source response"
-        case .invalidURL: return "Invalid audio-source URL"
-        case .missingBitrate: return "Audio-source response has no bitrate"
-        case .missingStreamURL: return "Audio-source response has no stream URL"
-        }
-    }
-}
