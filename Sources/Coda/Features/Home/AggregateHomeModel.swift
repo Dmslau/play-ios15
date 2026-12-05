@@ -1,11 +1,15 @@
 import Combine
 import Foundation
 
-/// One signed-in platform's recommendations on the aggregated home page.
+/// One enabled platform's recommendations on the aggregated home page.
 @MainActor
 final class AggregateProviderHome: ObservableObject, Identifiable {
+    /// The user ID of a platform browsed without an account.
+    nonisolated static let guestID = "guest"
     let provider: MusicProvider
     let userID: String
+    /// Personal modules (daily songs, radars) need an account.
+    var isSignedIn: Bool { userID != Self.guestID }
     nonisolated let id: String
     let discovery = HomeDiscoveryModel()
     let suggestions = HomeSongSuggestionsModel()
@@ -64,7 +68,7 @@ final class AggregateProviderHome: ObservableObject, Identifiable {
         await MusicProviderContext.scope(provider) {
             await Task {
                 async let songs: Void = loadDaily(force: force)
-                async let shelves: Void = discovery.load(loggedIn: true, force: force)
+                async let shelves: Void = discovery.load(loggedIn: isSignedIn, force: force)
                 async let similar: Void = loadSuggestions(force: force)
                 async let radar: Void = loadRadars(force: force)
                 async let catalog: Void = loadCatalog(force: force)
@@ -75,10 +79,10 @@ final class AggregateProviderHome: ObservableObject, Identifiable {
     }
 
     var awaitsDaily: Bool {
-        provider.supports(.dailySongs) && daily.isEmpty && !settledParts.contains(.daily)
+        isSignedIn && provider.supports(.dailySongs) && daily.isEmpty && !settledParts.contains(.daily)
     }
     var awaitsRadars: Bool {
-        provider.supports(.radarPlaylists) && radars.isEmpty && !settledParts.contains(.radars)
+        isSignedIn && provider.supports(.radarPlaylists) && radars.isEmpty && !settledParts.contains(.radars)
     }
     /// Whether playlists for the featured row may still arrive.
     var awaitsFeaturedPlaylists: Bool {
@@ -86,7 +90,7 @@ final class AggregateProviderHome: ObservableObject, Identifiable {
     }
 
     private func loadDaily(force: Bool) async {
-        guard provider.supports(.dailySongs) else { return }
+        guard isSignedIn, provider.supports(.dailySongs) else { return }
         let key = "\(MusicProviderContext.shared.authenticationKey ?? ""):\(SidebarResources.dailyPeriod())"
         guard let ticket = dailyGate.begin(key: key, lifetime: 1800, force: force) else { return }
         isLoadingDaily = true
@@ -175,7 +179,7 @@ final class AggregateProviderHome: ObservableObject, Identifiable {
     }
 
     private func loadRadars(force: Bool) async {
-        guard provider.supports(.radarPlaylists),
+        guard isSignedIn, provider.supports(.radarPlaylists),
               let ticket = radarGate.begin(key: MusicProviderContext.shared.authenticationKey ?? "", lifetime: 900, force: force) else { return }
         var success = false
         defer {
@@ -188,7 +192,7 @@ final class AggregateProviderHome: ObservableObject, Identifiable {
     }
 
     func loadSuggestions(force: Bool) async {
-        guard provider.supports(.personalizedSuggestions) else { return }
+        guard isSignedIn, provider.supports(.personalizedSuggestions) else { return }
         let liked = AggregateMode.shared.likedIDs(of: provider)
         guard !liked.isEmpty else { return }
         let context = HomeSongSuggestionsModel.Context(accountKey: id, uid: Int(userID), likedIDs: liked.sorted())
@@ -251,8 +255,8 @@ final class AggregateHomeModel: ObservableObject {
     /// Keeps each platform's loaded page; a changed account starts over.
     func sync() {
         let mode = AggregateMode.shared
-        let next = mode.providers.compactMap { provider -> AggregateProviderHome? in
-            guard let userID = mode.userID(of: provider) else { return nil }
+        let next = mode.browsingProviders.map { provider -> AggregateProviderHome in
+            let userID = mode.userID(of: provider) ?? AggregateProviderHome.guestID
             return homes.first { $0.provider == provider && $0.userID == userID }
                 ?? AggregateProviderHome(provider: provider, userID: userID)
         }
@@ -296,7 +300,8 @@ final class AggregateHomeModel: ObservableObject {
                                detail: Self.artists(in: home.daily),
                                action: .open(.aggregate(.daily(provider))), tracks: home.daily))
         }
-        switch provider {
+        // Continuous recommendations follow the account's taste.
+        switch home.isSignedIn ? provider : nil {
         case .qishui:
             mixes.append(.init(id: "scene:\(home.id)", provider: provider, artwork: .mix(variant: 1),
                                headline: String(localized: "汽水推荐"), caption: String(localized: "连续推荐"),
@@ -305,6 +310,7 @@ final class AggregateHomeModel: ObservableObject {
             mixes.append(.init(id: "fm:\(home.id)", provider: provider, artwork: .mix(variant: 1),
                                headline: String(localized: "猜你喜欢"), caption: String(localized: "连续推荐"),
                                detail: String(localized: "根据你的口味，一首接一首"), action: .qqScene))
+        case nil: break
         default:
             if provider.supports(.personalFM) {
                 mixes.append(.init(id: "fm:\(home.id)", provider: provider, artwork: .mix(variant: 1),

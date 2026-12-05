@@ -129,7 +129,7 @@ struct SectionHeader: View {
                             .offset(x: isHovering ? 2 : 0)
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.headerPress)
                 .scrollAwareHover { hovering in
                     withAnimation(AppAnimation.quick) { isHovering = hovering }
                 }
@@ -144,6 +144,8 @@ struct SectionHeader: View {
             }
             Spacer()
         }
+        // Usually sits right above a horizontal shelf; see aboveHorizontalScroller.
+        .aboveHorizontalScroller()
     }
 }
 

@@ -1,5 +1,12 @@
 # 项目工作约定
 
+## iOS 16 点击命中（标题无法点击的反复问题）
+
+- 根因：`ScenePreservingScrollView` 横向滚动在 iOS 16 上为修复手指接触半径问题（`fingerTouchClearance`）会把滚动视图上下各撑大 44pt，再用负 padding 抵消布局。撑大的区域覆盖其上方的兄弟视图（分区标题“xx >”、搜索框等），且滚动视图后绘制、层级更高，会吞掉这些区域的点击，表现为标题点不开二级页面。iOS 17+ 不撑大，因此只在低版本复现。
+- 规则：紧挨在横向货架（`HorizontalPagingScrollView`、`HomeCoverShelf`、`ProfileDetailCoverShelf`、`Shelf`、`MusicTrackPanel(scrollsHorizontally: true)`、关键词胶囊等）上方的可点击视图必须使用 `.aboveHorizontalScroller()`（即 `zIndex(1)`），让它在同一栈里位于货架之上。`SectionHeader`、`AggregateSectionHeader`、`PlatformSectionHeader` 已在自身 body 内应用；新增自定义标题、按钮或输入框放在横向货架上方时需自行加上。
+- 不要用 `contentShape` 限制滚动视图的命中区域来修：在 iOS 16 上会让滚动视图吞掉自身行/卡片的点击（已实测）。也不要删掉或缩小 `fingerTouchClearance`，否则货架卡片靠边的手指点击会再次失效（0.1.2 修复的问题）。
+- 修改涉及横向货架、分区标题或其上方控件后，需在 iOS 16.4 模拟器上验证：点标题能进入二级页面，货架内的行/卡片仍可点击。模拟器无法复现手指接触半径，靠边点击需由用户在 iPadOS 16 真机确认。
+
 ## 真机自动化检查与测试
 
 - 默认不要唤起 iPhone / iPad 上显示“Automation Running”的自动化测试，包括 XCUITest、测试 Runner 和通过 `xcodebuild test` / `test-without-building` 启动的真机测试。

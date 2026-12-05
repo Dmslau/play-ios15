@@ -9,7 +9,7 @@ struct ExploreShelves: View {
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: HomeLayout.sectionSpacing) {
-            if aggregate.providers.contains(where: { $0.supports(.toplists) }) { ExploreToplists(providers: aggregate.providers) }
+            if aggregate.browsingProviders.contains(where: { $0.supports(.toplists) }) { ExploreToplists(providers: aggregate.browsingProviders) }
             ForEach(catalog.categories) { category in
                 ExploreCategoryShelf(category: category)
             }
@@ -126,7 +126,7 @@ struct ExploreCategoryView: View {
                                 Task { await ExplorePlayback.play(item.playlist) }
                             }
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.cardPress)
                         .staggeredAppearance(index: index % 10, id: "explore-category-\(item.id)")
                     }
                 }

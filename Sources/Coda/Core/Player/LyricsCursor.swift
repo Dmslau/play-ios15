@@ -16,6 +16,9 @@ final class LyricsCursor: ObservableObject {
 
     private var clock = LyricPlaybackClock()
     private var lyrics: ParsedLyrics?
+    /// The caller's lyrics revision; when given, it replaces comparing the
+    /// whole lyrics on every clock sample.
+    private var lyricsRevision: UInt?
     private var lines: [TimedLyricLine] = []
     private var indicesByID: [String: Int] = [:]
     private var rate: Double = 0
@@ -35,17 +38,18 @@ final class LyricsCursor: ObservableObject {
         return (lyricTime - (playbackTime + advanceTime)) / rate
     }
 
-    func synchronize(lyrics: ParsedLyrics?, at time: TimeInterval, playing: Bool,
+    func synchronize(lyrics: ParsedLyrics?, revision: UInt? = nil, at time: TimeInterval, playing: Bool,
                      rate: Double = 1, duration: TimeInterval = 0,
                      advanceTime: TimeInterval = 0, timeOffset: TimeInterval = 0, sampledAt date: Date = Date()) {
         guard time.isFinite, timeOffset.isFinite else { return }
-        let changed = self.lyrics != lyrics
+        let changed = revision.map { $0 != lyricsRevision } ?? (self.lyrics != lyrics)
         let nextRate = playing && rate.isFinite ? max(rate, 0) : 0
         let stateChanged = nextRate != self.rate || advanceTime != self.advanceTime || timeOffset != self.timeOffset
         let previous = LyricPlaybackTimeline.position(
             at: clock.position(at: date, duration: self.duration) + self.timeOffset + self.advanceTime, in: lines)
         if changed {
             self.lyrics = lyrics
+            lyricsRevision = revision
             lines = lyrics?.synchronizedLines ?? []
             indicesByID = Dictionary(uniqueKeysWithValues: lines.enumerated().map { ($0.element.id, $0.offset) })
         }

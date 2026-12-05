@@ -825,7 +825,7 @@ struct QishuiMusicTests {
         for feature: MusicServiceFeature in [.playlistCreation, .playlistDeletion, .playlistTrackAddition, .playlistChanges, .searchSuggestions, .playlistSubscriptions, .collectionAlbums, .collectionArtists, .recentPlays, .playbackReporting] {
             #expect(MusicProvider.qishui.supports(feature))
         }
-        for feature: MusicServiceFeature in [.downloads, .dailySongs, .personalFM, .cloud] {
+        for feature: MusicServiceFeature in [.dailySongs, .personalFM, .cloud] {
             #expect(!MusicProvider.qishui.supports(feature))
         }
     }

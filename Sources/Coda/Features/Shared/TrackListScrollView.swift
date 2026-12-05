@@ -26,7 +26,6 @@ struct MusicLibraryTrackLayout: DynamicProperty {
     var columns: Int {
         phoneLayout.isEnabled ? 1 : (contentWidth >= 700 ? 2 : 1)
     }
-    var usesPlaylistHero: Bool { phoneLayout.isEnabled }
     static let dividedColumnSpacing = Theme.Layout.dividedColumnSpacing
     /// Balance the visible duration and rank labels, whose text has unequal side bearings.
     static let columnSeparatorOpticalOffset: CGFloat = 6
@@ -170,6 +169,8 @@ struct MusicTrackPanel: View {
     var horizontalLoading = HorizontalPageLoading()
     var source: PlaySource = .none
     var context: PlayContext?
+    /// Whole collection to queue when `tracks` is a filtered subset.
+    var playbackQueue: [Track]?
     var showsLikeButton = false
     var showsRowSeparators: Bool? = nil
     var removableFromPlaylistID: Int?
@@ -201,7 +202,7 @@ struct MusicTrackPanel: View {
                       showsLikeButton: showsLikeButton, showsAlbumSubtitle: true,
                       columns: !isCompact && contentWidth >= 700 ? 2 : 1,
                       showsRowSeparators: showsRowSeparators,
-                      source: source, context: context,
+                      source: source, context: context, playbackQueue: playbackQueue,
                       removableFromPlaylistID: removableFromPlaylistID, onRemoved: onRemoved,
                       recommendationContext: recommendationContext,
                       onRecommendationReduced: onRecommendationReduced,
@@ -552,17 +553,6 @@ struct MusicLibraryCardLoadingView: View {
     }
 }
 
-/// Match the player detail's icon-only overflow affordance.
-struct MusicLibraryMoreLabel: View {
-    var body: some View {
-        Image(systemName: "ellipsis")
-            .font(.system(size: 22, weight: .medium))
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
-            .accessibilityLabel("更多操作")
-    }
-}
-
 /// Library destinations share the liked-music header without playlist-only actions.
 struct MusicLibraryHeader: View {
     let title: String
@@ -574,11 +564,15 @@ struct MusicLibraryHeader: View {
     var selectDownloads: (() -> Void)? = nil
     var downloadTaskCount: Int = 0
     var openDownloadTasks: (() -> Void)? = nil
-    var upload: (() -> Void)? = nil
+    /// Platforms the more menu offers to upload to.
+    var uploadTargets: [MusicProvider] = []
+    var upload: ((MusicProvider) -> Void)? = nil
     var isUploading = false
     /// The platform whose history is shown; nil for this device's own.
     var historySource: Binding<MusicProvider?>? = nil
     var historyProviders: [MusicProvider] = []
+    /// Overrides the switcher's meaning of nil (e.g. every platform's cloud).
+    var historyAll: (title: String, icon: String, menuTitle: String, id: String)? = nil
     var clear: (() -> Void)? = nil
     let play: () -> Void
 
@@ -601,11 +595,19 @@ struct MusicLibraryHeader: View {
 
     private func playlistActions(horizontalPadding: CGFloat? = nil) -> some View {
         PlaylistPrimaryActions(
-            isSaved: false, canSave: upload != nil && account.isLoggedIn, canPlay: !tracks.isEmpty,
-            isSaving: isUploading, onToggleSaved: { upload?() }, onPlayAll: play,
-            leadingIcon: isUploading ? "arrow.triangle.2.circlepath" : "square.and.arrow.up",
-            showsSaveButton: upload != nil, saveAccessibilityLabel: isUploading ? String(localized: "正在上传…") : String(localized: "上传音乐"),
-            saveAccessibilityIdentifier: "cloud-upload", horizontalPadding: horizontalPadding
+            isSaved: false, canSave: false, canPlay: !tracks.isEmpty,
+            isSaving: false, onToggleSaved: {}, onPlayAll: play,
+            showsSaveButton: false, horizontalPadding: horizontalPadding,
+            leadingMenu: historyProviders.isEmpty ? openDownloadTasks.map { open in
+                AnyView(DownloadTasksButton(count: downloadTaskCount, action: open))
+            } : historySource.map { selection in
+                if let historyAll {
+                    return AnyView(HistorySourceMenu(selection: selection, providers: historyProviders,
+                                                     allTitle: historyAll.title, allIcon: historyAll.icon,
+                                                     title: historyAll.menuTitle, accessibilityID: historyAll.id))
+                }
+                return AnyView(HistorySourceMenu(selection: selection, providers: historyProviders))
+            }
         ) {
             Menu { moreActions } label: { PlaylistMoreLabel() }
                 .accessibilityLabel("更多操作")
@@ -614,28 +616,22 @@ struct MusicLibraryHeader: View {
 
     private var moreActions: some View {
         Group {
-            if let historySource, !historyProviders.isEmpty {
-                Picker("记录来源", selection: historySource) {
-                    Text("本地").tag(MusicProvider?.none)
-                    ForEach(historyProviders) { Text($0.name).tag(MusicProvider?.some($0)) }
+            Menu {
+                Picker("排序方式", selection: $sort) {
+                    ForEach(MusicLibrarySort.allCases, id: \.self) { order in
+                        Text(LocalizedStringKey(order.rawValue)).tag(order)
+                    }
                 }
-                .accessibilityIdentifier("recentsSourcePicker")
-            }
-            Picker("排序方式", selection: $sort) {
-                ForEach(MusicLibrarySort.allCases, id: \.self) { order in
-                    Text(LocalizedStringKey(order.rawValue)).tag(order)
-                }
-            }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } label: { Label("排序方式", systemImage: "arrow.up.arrow.down") }
             if let selectDownloads {
                 Button(action: selectDownloads) { Label("选择", systemImage: "checkmark.circle") }
                     .disabled(tracks.isEmpty)
                     .accessibilityIdentifier("select-downloads")
             }
-            if let openDownloadTasks {
-                Button(action: openDownloadTasks) {
-                    Label("下载任务 (\(downloadTaskCount))", systemImage: "arrow.down.circle")
-                }
-                .accessibilityIdentifier("download-tasks")
+            if let upload, !uploadTargets.isEmpty {
+                uploadActions(upload)
             }
             if let clear {
                 Button(role: .destructive, action: clear) { Label("清空播放记录", systemImage: "trash") }
@@ -643,8 +639,63 @@ struct MusicLibraryHeader: View {
         }
     }
 
-    #if os(macOS)
-    #endif
+    @ViewBuilder
+    private func uploadActions(_ upload: @escaping (MusicProvider) -> Void) -> some View {
+        let title = isUploading ? String(localized: "正在上传…") : String(localized: "上传音乐")
+        if uploadTargets.count == 1, let target = uploadTargets.first {
+            Button { upload(target) } label: { Label(title, systemImage: "square.and.arrow.up") }
+                .disabled(isUploading || !account.isLoggedIn)
+                .accessibilityIdentifier("cloud-upload")
+        } else {
+            Menu {
+                ForEach(uploadTargets) { target in
+                    Button(target.name) { upload(target) }
+                }
+            } label: { Label(title, systemImage: "square.and.arrow.up") }
+                .disabled(isUploading)
+                .accessibilityIdentifier("cloud-upload")
+        }
+    }
+}
+
+/// Opens the download queue; sits left of Play, with the unfinished count.
+struct DownloadTasksButton: View {
+    let count: Int
+    /// The compact header's bare 44 pt icon instead of the glass circle.
+    var compact = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            label
+                .overlay(alignment: .topTrailing) {
+                    if count > 0 {
+                        Text(count > 99 ? "99+" : "\(count)")
+                            .font(Theme.Typography.caption.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 5)
+                            .frame(minWidth: 18, minHeight: 18)
+                            .background(Theme.accent, in: Capsule())
+                            .offset(x: 2, y: -2)
+                    }
+                }
+        }
+        .buttonStyle(.pressable)
+        .help(Text("下载任务 (\(count))"))
+        .accessibilityLabel(Text("下载任务 (\(count))"))
+        .accessibilityIdentifier("download-tasks")
+    }
+
+    @ViewBuilder private var label: some View {
+        if compact {
+            Image(systemName: "arrow.down.circle")
+                .font(.system(size: 22, weight: .medium))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        } else {
+            PlaylistMoreLabel(icon: "arrow.down.circle")
+        }
+    }
 }
 
 enum MusicLibrarySort: String, CaseIterable {

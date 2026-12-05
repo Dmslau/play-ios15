@@ -1,14 +1,13 @@
 import Foundation
 
 struct QueuePrefetchRequest: Equatable {
-    let scope: String?
     let currentTrackID: Int
     let tracks: [Track]
     let quality: String
     let pendingDownloadTrackIDs: Set<Int>
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.scope == rhs.scope && lhs.currentTrackID == rhs.currentTrackID && lhs.tracks == rhs.tracks
+        lhs.currentTrackID == rhs.currentTrackID && lhs.tracks == rhs.tracks
             && lhs.quality == rhs.quality
     }
 }
@@ -35,7 +34,7 @@ final class QueuePrefetcher {
     private let download: Downloader
     private let cacheLimitMB: () async -> Int
     private let isDownloaded: @MainActor (Int) -> Bool
-    private let completion: (Track, String?) async -> Void
+    private let completion: (Track) async -> Void
     private let limits: PrefetchLimits
     private var request: QueuePrefetchRequest?
     private var generation = 0
@@ -51,7 +50,7 @@ final class QueuePrefetcher {
          isDownloaded: @escaping @MainActor (Int) -> Bool = { DownloadManager.shared.isDownloaded(trackID: $0) },
          resolver: @escaping Resolver = QueuePrefetcher.resolveSongURL,
          download: @escaping Downloader = { try await URLSession.shared.download(for: $0) },
-         completion: @escaping (Track, String?) async -> Void = QueuePrefetcher.keepPlaybackData) {
+         completion: @escaping (Track) async -> Void = QueuePrefetcher.keepPlaybackData) {
         self.cache = cache
         self.limits = limits
         self.cacheLimitMB = cacheLimitMB
@@ -133,7 +132,7 @@ final class QueuePrefetcher {
                 guard isCurrent(ticket) else { return }
                 guard let stored else { continue }
                 windowBytes += stored
-                await completion(track, request.scope)
+                await completion(track)
                 if isCurrent(ticket) { completedTrackIDs.append(track.id) }
             } catch {
                 guard isCurrent(ticket) else { return }
@@ -211,7 +210,7 @@ final class QueuePrefetcher {
     /// NetEase's own file at the chosen quality. Trials and songs it refuses
     /// are left to playback, which knows how to fall back.
     static func resolveSongURL(track: Track, quality: String) async throws -> QueuePrefetchSource? {
-        await PlatformMusicAPI.shared.restore(track)
+        PlatformMusicAPI.shared.restore(track)
         guard let data = try await NeteaseAPI.songURL(ids: [track.id], level: quality).first,
               data.freeTrialInfo == nil, let string = data.url,
               let url = track.remotePlaybackURL(string) else { return nil }
@@ -219,8 +218,7 @@ final class QueuePrefetcher {
     }
 
     /// Track metadata and artwork a cached song shows offline, like a download.
-    static func keepPlaybackData(track: Track, scope: String?) async {
-        guard let scope else { return }
-        await OfflineMetadataStore.shared.keepPlaybackData(track: track, scope: scope)
+    static func keepPlaybackData(track: Track) async {
+        await OfflineMetadataStore.shared.keepPlaybackData(track: track, scope: DownloadManager.scope)
     }
 }

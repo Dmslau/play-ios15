@@ -29,6 +29,25 @@ private func exists(_ url: URL) -> Bool {
 
 @Suite struct AudioCacheEvictionTests {
 
+    /// Playback looks up a track's copies before asking the network, so the
+    /// keys must come back exactly as they were stored.
+    @Test func listsATracksCopiesWithTheirKeys() async throws {
+        let directory = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = EngineAudioCache(directory: directory, limitBytes: 1_000_000)
+        let custom = EngineAudioCache.Key(trackID: 7, level: "lossless", source: "unblock:custom", fileExtension: "flac")
+        let own = EngineAudioCache.Key(trackID: 7, level: "exhigh", source: "netease", fileExtension: "mp3")
+        try write("7-lossless-unblock_custom.flac", bytes: 10, age: 100, in: directory)
+        try write("7-exhigh-netease.mp3", bytes: 10, age: 200, in: directory)
+        try write("7-hires-netease.flac.part", bytes: 10, age: 0, in: directory)
+        try write("7-exhigh-netease.lrc", bytes: 10, age: 0, in: directory)
+        try write("70-exhigh-netease.mp3", bytes: 10, age: 0, in: directory)
+
+        let entries = await cache.cachedEntries(trackID: 7)
+        #expect(entries.map(\.key) == [custom, own])
+        #expect(await cache.cachedFileURL(for: entries[0].key) != nil)
+    }
+
     @Test func evictsOldestFirstUntilUnderTheLimit() async throws {
         let directory = makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

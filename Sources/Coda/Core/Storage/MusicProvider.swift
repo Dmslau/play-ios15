@@ -7,7 +7,6 @@ enum MusicProvider: String, Codable, CaseIterable, Identifiable {
     case netease, qq, kugou, qishui, bodian
     var id: String { rawValue }
     var supportsFavoriteChanges: Bool { supports(.favoriteChanges) }
-    var supportsDownloads: Bool { supports(.downloads) }
     /// NetEase's playlistChanges covers track edits only; renaming is wired per platform.
     var supportsPlaylistRename: Bool { self != .netease && supports(.playlistChanges) }
     var name: String {

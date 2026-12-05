@@ -40,7 +40,7 @@ struct HomeBrowseView: View {
                                     }
                                 }
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.cardPress)
                         }
                     case .artists:
                         ForEach(artists) { artist in
@@ -55,7 +55,7 @@ struct HomeBrowseView: View {
                                         .foregroundStyle(.primary)
                                 }
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.cardPress)
                         }
                     }
                 }

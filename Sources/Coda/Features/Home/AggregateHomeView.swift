@@ -11,43 +11,49 @@ struct AggregateHomeView: View {
     @ObservedObject private var accounts = MusicAccountManager.shared
 
     private var providerKey: String {
-        mode.providers.map { "\($0.rawValue):\(mode.userID(of: $0) ?? "")" }.joined(separator: "|")
+        mode.browsingProviders.map { "\($0.rawValue):\(mode.userID(of: $0) ?? "")" }.joined(separator: "|")
     }
 
     /// The liked library arrives after the page; similar songs wait for it.
     private var likedKey: String {
-        mode.providers.map { "\($0.rawValue):\(mode.likedIDs(of: $0).isEmpty)" }.joined(separator: "|")
+        mode.browsingProviders.map { "\($0.rawValue):\(mode.likedIDs(of: $0).isEmpty)" }.joined(separator: "|")
     }
 
     var body: some View {
         let slots = model.featureSlots
         let featured = Set(slots.compactMap { $0.feature?.playlistID })
         ScenePreservingScrollView {
-            LazyVStack(alignment: .leading, spacing: HomeLayout.sectionSpacing) {
-                if mode.providers.isEmpty {
-                    emptyPage
-                } else {
-                    AggregateFeaturedRow(slots: slots, resetKey: providerKey)
-                        .pageHeaderTopPadding(8)
-                    // One flat list, one view per section: platforms that expand into a
-                    // changing number of rows make the lazy stack lose track of its rows.
-                    ForEach(AggregateSection.all(in: model.homes, featured: featured)) { section in
-                        AggregateSectionView(section: section)
+            // The title stays outside the lazy stack: once unloaded it could no
+            // longer report that it has scrolled away.
+            VStack(alignment: .leading, spacing: HomeLayout.sectionSpacing) {
+                AppTabRootTitleHeader(pageGapBelow: HomeLayout.sectionSpacing + 8)
+                LazyVStack(alignment: .leading, spacing: HomeLayout.sectionSpacing) {
+                    if mode.browsingProviders.isEmpty {
+                        emptyPage
+                    } else {
+                        AggregateFeaturedRow(slots: slots, resetKey: providerKey)
+                            .pageHeaderTopPadding(8)
+                        // One flat list, one view per section: platforms that expand into a
+                        // changing number of rows make the lazy stack lose track of its rows.
+                        ForEach(AggregateSection.all(in: model.homes, featured: featured)) { section in
+                            AggregateSectionView(section: section)
+                        }
                     }
+                    PlayerClearanceSpacer()
                 }
-                PlayerClearanceSpacer()
             }
             .pageHeaderTopPadding(phoneLayout.contentInset - 8)
+            .appTabRootTitleLift(pageTopPadding: phoneLayout.contentInset - 8)
             .padding(.bottom, phoneLayout.contentInset - 8)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .environment(\.denseTrackRows, true)
         .background(Theme.LikedMusic.background(colorScheme))
-        .appRootNavigationTitle(String(localized: "推荐"))
+        .appTabRootNavigationTitle(String(localized: "推荐"))
         .task(id: likedKey) {
             for home in model.homes { await home.loadSuggestions(force: false) }
         }
-        .onChange(of: mode.providers) { _ in model.sync() }
+        .onChange(of: mode.browsingProviders) { _ in model.sync() }
         .panelRefresh(key: "aggregate-home:\(providerKey)") { force in
             async let library: Void = mode.refresh(force: force)
             await model.load(force: force)
@@ -57,9 +63,8 @@ struct AggregateHomeView: View {
 
     private var emptyPage: some View {
         VStack(spacing: Theme.Spacing.component) {
-            EmptyStateView(icon: "square.stack.3d.up.slash", title: "还没有启用的账号",
-                           subtitle: accounts.accounts.isEmpty ? "在账号管理中登录平台后，这里会展示它的推荐"
-                               : "在账号管理中启用账号后，这里会展示它的推荐")
+            EmptyStateView(icon: "square.stack.3d.up.slash", title: "还没有启用的平台",
+                           subtitle: "在账号管理中启用平台后，这里会展示它的推荐；未登录的平台以游客身份浏览")
             #if os(macOS)
             Button("前往账号管理") { openDestination(.sidebar(.settings)) }
                 .buttonStyle(.borderedProminent)
@@ -378,7 +383,7 @@ private struct AggregateSectionView: View {
     }
 }
 
-/// The platform's badge before the usual section header.
+/// The platform's mark before the usual section header.
 struct AggregateSectionHeader: View {
     let provider: MusicProvider
     let title: String
@@ -386,11 +391,12 @@ struct AggregateSectionHeader: View {
 
     var body: some View {
         HStack(spacing: Theme.Spacing.small) {
-            PlatformBadge(provider: provider, size: 24)
+            PlatformMark(provider: provider, size: 24)
             SectionHeader(title: LocalizedStringKey(title), action: action)
         }
         .frame(maxWidth: .infinity, minHeight: HomeLayout.songHeaderHeight, alignment: .leading)
         .padding(.horizontal, Theme.Layout.contentInset)
+        .aboveHorizontalScroller()
     }
 }
 
@@ -455,7 +461,7 @@ struct AggregatePageView: View {
         ScenePreservingScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.component) {
                 HStack(spacing: Theme.Spacing.control) {
-                    PlatformBadge(provider: page.provider, size: 32)
+                    PlatformMark(provider: page.provider, size: 32)
                     Text(page.title).font(Theme.Typography.detailTitle).lineLimit(1)
                 }
                 CardGrid { cards }
@@ -475,19 +481,19 @@ struct AggregatePageView: View {
                 NavigationLink(value: Destination.album(album.id)) {
                     CoverCardBody(coverURL: album.picUrl?.resizedImageURL(384), title: album.name, subtitle: album.artistName)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.cardPress)
             }
         case .artists:
             ForEach(home?.artists ?? []) { artist in
                 NavigationLink(value: Destination.artist(artist.id)) { ProfileDetailArtistCardBody(artist: artist) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.cardPress)
             }
         case .discovery(_, let slot):
             ForEach(home?.playlists(in: slot) ?? []) { playlist in
                 NavigationLink(value: Destination.playlist(playlist.id)) {
                     PlaylistCoverCard(playlist: playlist, subtitle: playlist.copywriter ?? playlist.creator?.nickname)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.cardPress)
             }
         case .daily, .liked:
             EmptyView()
@@ -563,6 +569,7 @@ private struct AggregateSongsPage: View {
             }
         }
         .loadingCrossfade(isLoading)
+        .phoneCoverFlow(title: page.title, tracks: tracks, isLoading: isLoading && error == nil, cover: nil, source: .none, context: nil)
         .modifier(DetailArtworkBackground(artworkURL: tracks.first?.album.picUrl))
         .musicLibraryNavigationTitle(page.title, enabled: true)
         #if os(iOS)

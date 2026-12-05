@@ -891,7 +891,7 @@ struct NowPlayingView: View {
         let coverSize = max(0, min(layout.playerWidth, contentHeight - rowHeight))
         let content = HStack(spacing: 0) {
             VStack(spacing: 0) {
-                artworkView(size: coverSize)
+                artworkView(size: coverSize, swipesTracks: true)
                     .accessibilityIdentifier("landscapePlayerArtwork")
                 Spacer(minLength: metadataSpacing)
                 NowPlayingTrackInfoRow(onOpenDestination: openTrackDestination,
@@ -1103,7 +1103,7 @@ struct NowPlayingView: View {
         let trackHeight = 7 * min(1.1, plan.scale)
         return VStack(spacing: 0) {
             Color.clear.frame(height: plan.topPadding)
-            artworkView(size: plan.coverSize)
+            artworkView(size: plan.coverSize, swipesTracks: true)
                 .accessibilityIdentifier("splitPlayerArtwork")
                 .padding(.bottom, plan.artworkGap)
             VStack(spacing: 0) {
@@ -1205,7 +1205,45 @@ struct NowPlayingView: View {
 
     // MARK: - Views
 
-    private func artworkView(size: CGFloat, cornerRadius: CGFloat? = nil) -> some View {
+    private func artworkView(size: CGFloat, cornerRadius: CGFloat? = nil,
+                             swipesTracks: Bool = false) -> some View {
+        Group {
+            #if os(iOS)
+            if swipesTracks, player.currentTrack != nil {
+                swipeableArtwork(size: size, cornerRadius: cornerRadius)
+            } else {
+                tappableArtwork(size: size, cornerRadius: cornerRadius)
+            }
+            #else
+            tappableArtwork(size: size, cornerRadius: cornerRadius)
+            #endif
+        }
+    }
+
+    #if os(iOS)
+    /// Landscape artwork: swipe left/right to skip, tap to open the album.
+    private func swipeableArtwork(size: CGFloat, cornerRadius: CGFloat?) -> some View {
+        let album = player.currentTrack?.album
+        let opensAlbum = album.map { $0.id != 0 && !$0.name.isEmpty } ?? false
+        let canGoPrevious = PlaybackAdvancePlan.previousIndex(
+            queueCount: player.activeQueue.count, currentIndex: player.currentIndex,
+            isFM: player.isFMMode, repeatMode: player.repeatMode) != nil
+        return NowPlayingArtworkSwipe(
+            cardWidth: size,
+            canGoPrevious: canGoPrevious,
+            onOpen: opensAlbum ? { if let id = album?.id { openTrackDestination(.album(id)) } } : nil,
+            onPrevious: { player.previous() },
+            onNext: { player.next() }
+        ) {
+            artworkSurface(size: size, cornerRadius: cornerRadius)
+        }
+        .accessibilityLabel(opensAlbum ? "打开专辑：\(album?.name ?? "")" : "专辑封面")
+        .accessibilityHint("左右滑动切换上一首或下一首")
+    }
+    #endif
+
+    @ViewBuilder
+    private func tappableArtwork(size: CGFloat, cornerRadius: CGFloat?) -> some View {
         Group {
             if let album = player.currentTrack?.album, album.id != 0, !album.name.isEmpty {
                 Button {
@@ -1617,6 +1655,7 @@ struct NowPlayingTrackMoreMenu: View {
             Divider()
         }
         PlaybackPlatformMenu(track: track)
+        playbackSourceButton
         LyricsSourceMenu()
         if showsLyricsAdjustment {
             lyricsTimingControls
@@ -1644,6 +1683,19 @@ struct NowPlayingTrackMoreMenu: View {
         TrackDownloadActions(track: track, showsIcons: true)
     }
 
+    private var playbackSourceButton: some View {
+        Button {
+            #if os(macOS)
+            showsMorePopover = false
+            #endif
+            MeteredDownloadCenter.shared.playbackSourceRequest = DownloadSourceRequest(track: track)
+        } label: {
+            Label("音源优选", systemImage: "slider.horizontal.3")
+        }
+        .disabled(player.currentTrack?.id != track.id)
+        .accessibilityIdentifier("playbackSourcePicker")
+    }
+
     @ViewBuilder
     private var standardMenuContents: some View {
         if showsPlaybackControls {
@@ -1667,6 +1719,7 @@ struct NowPlayingTrackMoreMenu: View {
 
         Divider()
         PlaybackPlatformMenu(track: track)
+        playbackSourceButton
         LyricsSourceMenu()
         if showsLyricsAdjustment {
             lyricsTimingControls
@@ -1819,6 +1872,12 @@ private struct LyricsMoreMenuRowStyle: ButtonStyle {
 
 // MARK: - Scrubber (white-on-dark variant)
 
+/// What the scrubber's refresh task depends on; a change restarts it.
+private struct ScrubberTick: Equatable {
+    var interval: TimeInterval
+    var running: Bool
+}
+
 struct NowPlayingScrubber: View {
     var showsRemainingTime = false
     var rowHeight: CGFloat = 44
@@ -1836,6 +1895,7 @@ struct NowPlayingScrubber: View {
     @State private var dragDuration: TimeInterval = 0
     @State private var dragTrackID: Int?
     @State private var cancelledDuringGesture = false
+    @State private var tick: UInt = 0
 
     private var updatesContinuously: Bool {
         player.isPlaying && !player.isBuffering && !isDragging
@@ -1844,15 +1904,27 @@ struct NowPlayingScrubber: View {
 
     var body: some View {
         // Read the engine clock without publishing per-frame playback updates
-        // to the rest of the player. 30 Hz moves the fill under a point per
-        // step; display rate (120 Hz on ProMotion) re-rendered the dock and the
-        // player every frame, stalling window and presentation animations.
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !updatesContinuously)) { _ in
+        // to the rest of the player; see `refreshInterval(width:)` for the rate.
+        // No TimelineView: on macOS a running one, whatever its schedule, kept
+        // the hosting view re-laying out the whole window on every display
+        // frame for as long as music played. A sleeping task bumps `tick`, and
+        // reading it here re-runs this body, which samples the live clock.
+        let _ = tick
+        GeometryReader { geo in
+            let interval = refreshInterval(width: geo.size.width)
             let duration = isDragging ? dragDuration : player.duration
             let position = isDragging ? dragProgress : player.livePlaybackTime
             let elapsed = position.isFinite ? max(position, 0) : clock.progress
             let fraction = duration.isFinite && duration > 0 ? min(elapsed / duration, 1) : 0
-            scrubber(fraction: fraction, elapsed: elapsed)
+            scrubber(fraction: fraction, elapsed: elapsed, size: geo.size)
+                .task(id: ScrubberTick(interval: interval, running: updatesContinuously)) {
+                    guard updatesContinuously else { return }
+                    while !Task.isCancelled {
+                        try? await Task.sleep(for: .seconds(interval))
+                        guard !Task.isCancelled else { return }
+                        self.tick &+= 1
+                    }
+                }
         }
         .frame(height: rowHeight)
         // Keep quality controls outside the seek gesture's subtree.
@@ -1874,52 +1946,61 @@ struct NowPlayingScrubber: View {
         .onDisappear { cancelScrubbing() }
     }
 
-    private func scrubber(fraction: Double, elapsed: TimeInterval) -> some View {
-        GeometryReader { geo in
-            VStack(spacing: 5) {
-                PlayerSlider(fraction: fraction, fillColor: tint,
-                             trackColor: tint.opacity(NowPlayingSliderStyle.trackOpacity),
-                             trackHeight: trackHeight, onChanged: { value in
-                    guard !cancelledDuringGesture else { return }
-                    if !isDragging {
-                        guard player.duration.isFinite, player.duration > 0 else { return }
-                        dragDuration = player.duration
-                        dragTrackID = player.currentTrack?.id
-                        isDragging = true
-                        player.isScrubbing = true
-                    }
-                    guard dragTrackID == player.currentTrack?.id else {
-                        cancelledDuringGesture = true
-                        cancelScrubbing()
-                        return
-                    }
-                    dragProgress = value * dragDuration
-                }, onEnded: { value in
-                    if isDragging, dragTrackID == player.currentTrack?.id {
-                        player.seek(to: value * dragDuration)
-                    }
+    private func scrubber(fraction: Double, elapsed: TimeInterval, size: CGSize) -> some View {
+        VStack(spacing: 5) {
+            PlayerSlider(fraction: fraction, fillColor: tint,
+                         trackColor: tint.opacity(NowPlayingSliderStyle.trackOpacity),
+                         trackHeight: trackHeight, onChanged: { value in
+                guard !cancelledDuringGesture else { return }
+                if !isDragging {
+                    guard player.duration.isFinite, player.duration > 0 else { return }
+                    dragDuration = player.duration
+                    dragTrackID = player.currentTrack?.id
+                    isDragging = true
+                    player.isScrubbing = true
+                }
+                guard dragTrackID == player.currentTrack?.id else {
+                    cancelledDuringGesture = true
                     cancelScrubbing()
-                    cancelledDuringGesture = false
-                }, onCancelled: {
-                    cancelScrubbing()
-                    cancelledDuringGesture = false
-                })
-                .frame(height: 24)
-                // The dock title is centered 9.5pt above the summary's midpoint.
-                .offset(y: alignsWithTrackSummary ? -(16 + 3) / 2 : 0)
+                    return
+                }
+                dragProgress = value * dragDuration
+            }, onEnded: { value in
+                if isDragging, dragTrackID == player.currentTrack?.id {
+                    player.seek(to: value * dragDuration)
+                }
+                cancelScrubbing()
+                cancelledDuringGesture = false
+            }, onCancelled: {
+                cancelScrubbing()
+                cancelledDuringGesture = false
+            })
+            .frame(height: 24)
+            // The dock title is centered 9.5pt above the summary's midpoint.
+            .offset(y: alignsWithTrackSummary ? -(16 + 3) / 2 : 0)
 
-                if !alignsWithTrackSummary {
-                    timeLabels(elapsed: elapsed)
-                }
-            }
-            .frame(width: geo.size.width, height: geo.size.height)
-            .overlay {
-                if alignsWithTrackSummary {
-                    // Match the dock's 18pt title + 3pt gap above its 16pt artist line.
-                    timeLabels(elapsed: elapsed).offset(y: (18 + 3) / 2)
-                }
+            if !alignsWithTrackSummary {
+                timeLabels(elapsed: elapsed)
             }
         }
+        .frame(width: size.width, height: size.height)
+        .overlay {
+            if alignsWithTrackSummary {
+                // Match the dock's 18pt title + 3pt gap above its 16pt artist line.
+                timeLabels(elapsed: elapsed).offset(y: (18 + 3) / 2)
+            }
+        }
+    }
+
+    /// Steps the fill about half a point (a pixel on Retina) at a time: a
+    /// four-minute song on a 400 pt bar moves under 2 pt a second, so a fixed
+    /// 30 Hz spent most ticks re-rendering and re-laying out the window for no
+    /// visible change. Never slower than the time labels need, never faster
+    /// than 30 Hz.
+    private func refreshInterval(width: CGFloat) -> TimeInterval {
+        let duration = player.duration
+        guard duration.isFinite, duration > 0, width > 0 else { return 1.0 / 30 }
+        return min(max(duration / Double(width) * 0.5, 1.0 / 30), 0.25)
     }
 
     private func timeLabels(elapsed: TimeInterval) -> some View {
@@ -1952,7 +2033,7 @@ struct NowPlayingScrubber: View {
 // MARK: - Mini lyrics (compact now-playing)
 
 
-/// Moves the current song to another signed-in platform while aggregating.
+/// Moves the current song to another platform; no account is needed to find it there.
 private struct PlaybackPlatformMenu: View {
     let track: Track
     @EnvironmentObject private var player: PlayerService

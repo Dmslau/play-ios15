@@ -954,9 +954,8 @@ struct SidebarDestinationView: View {
             // 探索 (search plus the 精选 shelves) lives in the detail column on both Mac and iPad.
             SearchView(query: "", focusRequested: searchFocusRequested).id(account.sessionRevision)
         case .likedSongs:
-            if let playlist = account.likedSongsPlaylist {
-                PlaylistDetailView(playlistID: playlist.id, isLikedList: true)
-                    .id(playlist.id)
+            if account.likedSongsPlaylist != nil || !AggregateMode.shared.providers.isEmpty {
+                LikedSongsView()
             } else {
                 loginPrompt
             }

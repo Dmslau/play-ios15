@@ -2,9 +2,8 @@ import Foundation
 import os.log
 
 /// Finds a full-length stream for a track its own platform will not play:
-/// the user's imported sources first, then the other platforms
-/// (signed-in ones first), with
-/// Qishui last. Lookups run in parallel, but the earliest source in that
+/// the user's imported sources first, then the other platforms in the
+/// user's account order, with Qishui last. Lookups run in parallel, but the earliest source in that
 /// order that succeeds always wins, so the result does not depend on timing.
 enum UnblockResolver {
     enum Purpose {
@@ -88,16 +87,23 @@ enum UnblockResolver {
         return AudioQualityOption.unified(options)
     }
 
-    /// Imported sources first; then platforms with a saved account
-    /// before anonymous ones.
+    /// Imported sources first; then the platforms in the order the user
+    /// arranged the accounts.
     private static func order(_ sources: [any UnblockSource]) async -> [any UnblockSource] {
-        var signedIn: [any UnblockSource] = []
-        var anonymous: [any UnblockSource] = []
-        for source in sources {
-            if source.id.isImported { continue }
-            if await source.isSignedIn() { signedIn.append(source) } else { anonymous.append(source) }
+        let platforms = await MainActor.run { AggregateMode.shared.order }
+        return order(sources, platforms: platforms)
+    }
+
+    static func order(_ sources: [any UnblockSource], platforms: [MusicProvider]) -> [any UnblockSource] {
+        func rank(_ source: any UnblockSource) -> Int {
+            source.id.platform.flatMap(platforms.firstIndex(of:)) ?? platforms.count
         }
-        return sources.filter { $0.id.isImported } + signedIn + anonymous
+        let imported = sources.filter { $0.id.isImported }
+        // Stable: sources the order does not rank keep their place after the ranked ones.
+        let ranked = sources.filter { !$0.id.isImported }.enumerated()
+            .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
+            .map(\.element)
+        return imported + ranked
     }
 
     private enum Outcome: Sendable { case found(UnblockStream), failed(String) }

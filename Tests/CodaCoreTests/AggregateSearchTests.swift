@@ -7,10 +7,11 @@ import Testing
 struct AggregateSearchTests {
     private struct Offline: Error {}
 
-    private func song(_ id: Int, _ name: String, _ artists: [String] = ["周杰伦"], seconds: Double = 275, fee: Int = 0) throws -> Track {
+    private func song(_ id: Int, _ name: String, _ artists: [String] = ["周杰伦"], seconds: Double = 275, fee: Int = 0,
+                      album: String = "专辑") throws -> Track {
         try JSONDecoder().decode(Track.self, from: JSONSerialization.data(withJSONObject: [
             "id": id, "name": name, "ar": artists.enumerated().map { ["id": $0.offset + 1, "name": $0.element] },
-            "al": ["id": 1, "name": "专辑"], "dt": Int(seconds * 1000), "fee": fee,
+            "al": ["id": 1, "name": album], "dt": Int(seconds * 1000), "fee": fee,
         ]))
     }
 
@@ -57,6 +58,16 @@ struct AggregateSearchTests {
         #expect(!same(try song(1, "Interlude (Part 1)"), try song(2, "Interlude (Part 2)")))
     }
 
+    /// Karaoke copies and uploads carry the same title, singer and length but no album.
+    @Test func songsNeedTheSameAlbum() throws {
+        let original = try song(1, "晴天", seconds: 269, album: "叶惠美")
+        #expect(same(original, try song(2, "晴天", seconds: 268, album: "葉惠美")))
+        #expect(same(original, try song(2, "晴天", seconds: 269, album: "叶惠美 (Deluxe)")))
+        #expect(!same(original, try song(2, "晴天", seconds: 269, album: "")))
+        #expect(!same(original, try song(2, "晴天", seconds: 269, album: "周杰伦的歌")))
+        #expect(SearchIdentity.song(try song(3, "晴天", album: "")) == nil)
+    }
+
     @Test func albumsNeedTheirArtistEditionAndSize() throws {
         func same(_ left: AlbumSummary, _ right: AlbumSummary) throws -> Bool {
             try #require(SearchIdentity.album(left)).matches(try #require(SearchIdentity.album(right)))
@@ -90,9 +101,10 @@ struct AggregateSearchTests {
             songs(results[provider] ?? [])
         }
         let page = try await search.search("枫", .songs, 28, 0)
-        #expect(page.songs?.map(\.id) == [-1, 1, -2])
+        // The merged song shows the first platform in the user's order.
+        #expect(page.songs?.map(\.id) == [2, 1, -2])
         #expect(page.songCount == 3)
-        #expect(search.versions.songs[-1]?.map(\.provider) == [.qq, .netease])
+        #expect(search.versions.songs[2]?.map(\.provider) == [.netease, .qq])
         #expect(search.versions.songs[1]?.map(\.provider) == [.netease])
     }
 
@@ -103,6 +115,20 @@ struct AggregateSearchTests {
         }
         #expect(try await search.search("枫", .songs, 28, 0).songs?.map(\.id) == [-1])
         #expect(search.versions.songs[-1]?.map(\.item.id) == [-1, 1])
+    }
+
+    @Test func platformOrderPicksAmongVersionsThatCannotPlay() async throws {
+        let results: [MusicProvider: [Track]] = [
+            .netease: [try song(1, "夜曲", fee: 1)],
+            .bodian: [try song(-2, "夜曲", fee: 1)],
+            .qq: [try song(-3, "其他"), try song(-1, "夜曲", fee: 1)],
+        ]
+        let search = AggregateSearch(providers: { [.qq, .bodian, .netease] }, canPlay: { $0.fee == 0 }) { provider, _, _, _, _ in
+            songs(results[provider] ?? [])
+        }
+        let page = try await search.search("夜曲", .songs, 28, 0)
+        #expect(page.songs?.map(\.id).contains(-1) == true)
+        #expect(search.versions.songs[-1]?.map(\.provider) == [.qq, .bodian, .netease])
     }
 
     @Test func namesakesOnOnePlatformNeverMerge() async throws {

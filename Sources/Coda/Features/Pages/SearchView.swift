@@ -292,7 +292,7 @@ final class SearchSession: ObservableObject {
         single = SearchViewModel(query: query)
         let aggregate = aggregate
         merged = SearchViewModel(query: query, supports: { feature in
-            AggregateMode.shared.providers.contains { $0.supports(feature) }
+            AggregateMode.shared.searchProviders.contains { $0.supports(feature) }
         }, search: { try await aggregate.search($0, $1, $2, $3) })
     }
 
@@ -312,7 +312,7 @@ final class SearchSession: ObservableObject {
         for model in [single, merged] + platforms.values { model.setQuery(newQuery) }
     }
 
-    /// Signed-in platforms changed: every merged result may be out of date.
+    /// The platform order changed: every merged result may be out of date.
     func platformsChanged(to providers: [MusicProvider]) {
         if case .platform(let provider) = scope, !providers.contains(provider) { scope = .all }
         platforms = platforms.filter { providers.contains($0.key) }
@@ -357,10 +357,10 @@ struct SearchView: View {
         .onChange(of: searchText) { newValue in
             session.setQuery(newValue)
         }
-        .appRootNavigationTitle(searchText.isEmpty
+        .appTabRootNavigationTitle(searchText.isEmpty
                                 ? String(localized: "探索")
                                 : String(localized: "搜索：\(searchText)"))
-        .onChange(of: mode.providers) { session.platformsChanged(to: $0) }
+        .onChange(of: mode.searchProviders) { session.platformsChanged(to: $0) }
         .task(id: "\(MusicProviderContext.shared.current.rawValue):keywords:\(searchText)") {
             searchKeywords = []
             let provider = MusicProviderContext.shared.current
@@ -417,7 +417,7 @@ struct SearchView: View {
                         .foregroundStyle(.secondary)
                         .frame(width: 44, height: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .accessibilityLabel("清除搜索")
             }
         }
@@ -452,31 +452,36 @@ struct SearchView: View {
         ScenePreservingScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                 #if os(iOS)
+                AppTabRootTitleHeader(pageGapBelow: Theme.Spacing.section + 8)
                 if UIDevice.current.userInterfaceIdiom == .pad || phoneLayout.isEnabled {
                     inlineSearchField
                         .padding(.horizontal, phoneLayout.contentInset)
                         .pageHeaderTopPadding(8)
+                        .aboveHorizontalScroller()
                 }
                 #else
                 if phoneLayout.isEnabled {
                     inlineSearchField
                         .padding(.horizontal, phoneLayout.contentInset)
                         .pageHeaderTopPadding(8)
+                        .aboveHorizontalScroller()
                 }
                 #endif
-                if !searchKeywords.isEmpty {
+                if MusicProviderContext.shared.current.supports(.searchSuggestions) {
                     keywordChips
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("searchKeywordChips")
                         .accessibilityLabel(searchText.isEmpty ? "热搜" : "搜索建议")
+                        .accessibilityHidden(searchKeywords.isEmpty)
                 }
                 if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
-                    let aggregating = !mode.providers.isEmpty
+                    let aggregating = !mode.searchProviders.isEmpty
                     let model = session.model(aggregating: aggregating)
                     if aggregating { scopePicker } else { SearchTabPicker(model: model) }
                     SearchResultsView(model: model, query: searchText,
                                       merged: aggregating && session.scope == .all ? session : nil,
-                                      providers: mode.providers)
+                                      providers: mode.searchProviders,
+                                      source: resultsSource(aggregating: aggregating))
                         .id(aggregating ? session.scope.title : "")
                         .contentCrossfade(on: session.scope)
                 } else {
@@ -485,6 +490,7 @@ struct SearchView: View {
                 }
                 PlayerClearanceSpacer()
             }
+            .appTabRootTitleLift()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -492,18 +498,32 @@ struct SearchView: View {
     /// Shared scrolling gives the row room for a finger's contact radius on
     /// iPadOS 16; the minimum width and spacing keep one finger contact from
     /// also covering the neighbouring chip, which iOS 16 resolves as no tap.
+    /// The row always keeps one chip's height, so loading or clearing the
+    /// keywords never shifts the content below it.
     private var keywordChips: some View {
-        ScenePreservingScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
-                ForEach(searchKeywords, id: \.self) { keyword in
-                    Button { applyKeyword(keyword) } label: {
-                        Text(keyword).frame(minWidth: 52)
+        ZStack(alignment: .leading) {
+            // An invisible chip sizes the row while no keywords are shown.
+            Button("热搜") {}.buttonStyle(.bordered).hidden()
+            ScenePreservingScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(searchKeywords, id: \.self) { keyword in
+                        Button { applyKeyword(keyword) } label: {
+                            Text(keyword).frame(minWidth: 52)
+                        }
+                        .buttonStyle(.bordered)
                     }
-                    .buttonStyle(.bordered)
                 }
+                .padding(.horizontal, Theme.Layout.contentInset)
             }
-            .padding(.horizontal, Theme.Layout.contentInset)
         }
+        .fixedSize(horizontal: false, vertical: true)
+        .animation(.easeOut(duration: 0.2), value: searchKeywords)
+    }
+
+    private func resultsSource(aggregating: Bool) -> SearchKindRoute.Source {
+        guard aggregating else { return .current }
+        if case .platform(let provider) = session.scope { return .platform(provider) }
+        return .merged
     }
 
     /// End text input before replacing the query: an active iPad input
@@ -517,7 +537,7 @@ struct SearchView: View {
     private var scopePicker: some View {
         Picker("", selection: $session.scope) {
             Text("综合").tag(SearchSession.Scope.all)
-            ForEach(mode.providers) { provider in
+            ForEach(mode.searchProviders) { provider in
                 Text(provider.shortName).tag(SearchSession.Scope.platform(provider))
             }
         }
@@ -543,6 +563,56 @@ private struct SearchTabPicker: View {
     }
 }
 
+/// One kind of search result in full, pushed from a section title of the
+/// mixed results so the back button returns to them.
+struct SearchKindRoute: Hashable {
+    enum Source: Hashable {
+        /// The active platform outside aggregate mode.
+        case current
+        /// Every searched platform merged.
+        case merged
+        case platform(MusicProvider)
+    }
+
+    let query: String
+    let kind: SearchViewModel.Tab
+    let source: Source
+}
+
+struct SearchKindView: View {
+    let route: SearchKindRoute
+    @StateObject private var session: SearchSession
+    @ObservedObject private var mode = AggregateMode.shared
+
+    init(route: SearchKindRoute) {
+        self.route = route
+        _session = StateObject(wrappedValue: Self.makeSession(route))
+    }
+
+    private static func makeSession(_ route: SearchKindRoute) -> SearchSession {
+        let session = SearchSession(query: route.query)
+        if case .platform(let provider) = route.source { session.scope = .platform(provider) }
+        session.model(aggregating: route.source != .current).tab = route.kind
+        return session
+    }
+
+    var body: some View {
+        ScenePreservingScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                SearchResultsView(model: session.model(aggregating: route.source != .current),
+                                  query: route.query,
+                                  merged: route.source == .merged ? session : nil,
+                                  providers: mode.searchProviders,
+                                  source: route.source)
+                PlayerClearanceSpacer()
+            }
+            .padding(.top, Theme.Layout.contentInset)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .navigationTitle(LocalizedStringKey(route.kind.rawValue))
+    }
+}
+
 /// One scope's results: every kind side by side, or one kind in full.
 private struct SearchResultsView: View {
     @ObservedObject var model: SearchViewModel
@@ -550,16 +620,19 @@ private struct SearchResultsView: View {
     /// Set for the merged results of every platform.
     let merged: SearchSession?
     let providers: [MusicProvider]
+    /// Where a section title's full list loads its results from.
+    let source: SearchKindRoute.Source
     private var phoneLayout = PhonePageLayout()
-    @ObservedObject private var mode = AggregateMode.shared
     @ObservedObject private var aggregate: AggregateSearch
     @Environment(\.openDestination) private var openDestination
 
-    init(model: SearchViewModel, query: String, merged: SearchSession?, providers: [MusicProvider]) {
+    init(model: SearchViewModel, query: String, merged: SearchSession?, providers: [MusicProvider],
+         source: SearchKindRoute.Source) {
         self.model = model
         self.query = query
         self.merged = merged
         self.providers = providers
+        self.source = source
         _aggregate = ObservedObject(wrappedValue: merged?.aggregate ?? Self.unused)
     }
 
@@ -578,7 +651,6 @@ private struct SearchResultsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: model.tab == .all ? HomeLayout.sectionSpacing : 0) {
-            if !mode.providers.isEmpty, model.tab != .all { kindHeader }
             if merged != nil, !aggregate.failedProviders.isEmpty, model.errorMessage == nil { failureNotice }
             if let error = model.errorMessage {
                 ErrorStateView(message: error) { Task { await model.load(tab: model.tab) } }
@@ -599,6 +671,7 @@ private struct SearchResultsView: View {
         }
         .environment(\.denseTrackRows, model.tab == .all)
         .environment(\.trackVersions, merged == nil ? [:] : aggregate.versions.songs)
+        .environment(\.showsTrackPlatformMarks, false)
         .contentCrossfade(on: model.tab)
         .loadingCrossfade(isPending)
         .task(id: LoadKey(tab: model.tab, query: query, providers: merged == nil ? [] : providers)) {
@@ -607,25 +680,6 @@ private struct SearchResultsView: View {
             }
             await model.load(tab: model.tab)
         }
-    }
-
-    /// The platforms take the segmented control, so a full list leads back here.
-    private var kindHeader: some View {
-        Button { model.tab = .all } label: {
-            HStack(spacing: Theme.Spacing.small) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
-                Text(LocalizedStringKey(model.tab.rawValue))
-                    .font(Theme.Typography.sectionTitle.weight(.semibold))
-                    .foregroundStyle(.primary)
-            }
-            .frame(minHeight: HomeLayout.songHeaderHeight)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("返回综合")
-        .padding(.horizontal, Theme.Layout.contentInset)
     }
 
     private var failureNotice: some View {
@@ -642,9 +696,16 @@ private struct SearchResultsView: View {
     }
 
     private var songsHeader: some View {
-        SectionHeader(title: "单曲") { model.tab = .songs }
+        SectionHeader(title: "单曲") { showAll(.songs) }
             .frame(minHeight: HomeLayout.songHeaderHeight)
             .padding(.horizontal, Theme.Layout.contentInset)
+    }
+
+    /// A section title opens that kind's full list as its own page.
+    private func showAll(_ kind: SearchViewModel.Tab) {
+        let keyword = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty else { return }
+        openDestination(.searchKind(SearchKindRoute(query: keyword, kind: kind, source: source)))
     }
 
     private var currentEmpty: Bool {
@@ -696,21 +757,21 @@ private struct SearchResultsView: View {
                 }
             }
             if !model.artists.isEmpty {
-                Shelf(title: "歌手", seeAll: { model.tab = .artists },
+                Shelf(title: "歌手", seeAll: { showAll(.artists) },
                       itemCount: model.artists.count, resetKey: model.artists.first?.id,
                       loading: model.horizontalLoading(for: .artists), circularCover: true, cardWidth: SearchLayout.artistSize) { visibleCount in
                     artistCards(model.artists.prefix(visibleCount))
                 }
             }
             if !model.albums.isEmpty {
-                Shelf(title: "专辑", seeAll: { model.tab = .albums },
+                Shelf(title: "专辑", seeAll: { showAll(.albums) },
                       itemCount: model.albums.count, resetKey: model.albums.first?.id,
                       loading: model.horizontalLoading(for: .albums)) { visibleCount in
                     albumCards(model.albums.prefix(visibleCount))
                 }
             }
             if !model.playlists.isEmpty {
-                Shelf(title: "歌单", seeAll: { model.tab = .playlists },
+                Shelf(title: "歌单", seeAll: { showAll(.playlists) },
                       itemCount: model.playlists.count, resetKey: model.playlists.first?.id,
                       loading: model.horizontalLoading(for: .playlists)) { visibleCount in
                     playlistCards(model.playlists.prefix(visibleCount))
@@ -754,11 +815,10 @@ private struct SearchResultsView: View {
                         .font(Theme.Typography.body.weight(.medium))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    PlatformBadgeRow(providers: platforms(of: artist), size: 14)
                 }
                 .frame(width: SearchLayout.artistSize)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.cardPress)
             .contextMenu { versionMenu(aggregate.versions.artists[artist.id]) { .artist($0.id) } }
         }
     }
@@ -771,11 +831,8 @@ private struct SearchResultsView: View {
                     title: album.name,
                     subtitle: album.artistName
                 )
-                .overlay(alignment: .topLeading) {
-                    CoverPlatformMarks(providers: platforms(of: album))
-                }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.cardPress)
             .contextMenu { versionMenu(aggregate.versions.albums[album.id]) { .album($0.id) } }
         }
     }
@@ -785,16 +842,8 @@ private struct SearchResultsView: View {
             NavigationLink(value: Destination.playlist(playlist.id)) {
                 PlaylistCoverCard(playlist: playlist, badge: merged == nil ? nil : PlatformMusicAPI.shared.provider(ofID: playlist.id))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.cardPress)
         }
-    }
-
-    private func platforms(of artist: ArtistSummary) -> [MusicProvider] {
-        merged == nil ? [] : (aggregate.versions.artists[artist.id] ?? []).map(\.provider)
-    }
-
-    private func platforms(of album: AlbumSummary) -> [MusicProvider] {
-        merged == nil ? [] : (aggregate.versions.albums[album.id] ?? []).map(\.provider)
     }
 
     @ViewBuilder

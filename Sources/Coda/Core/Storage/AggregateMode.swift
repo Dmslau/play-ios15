@@ -1,8 +1,9 @@
 import Combine
 import Foundation
 
-/// Uses every enabled account at once. One of them is the base for single-account
-/// pages (cloud, recents, downloads); this store adds the other platforms' libraries.
+/// Uses every enabled account at once, in the user's platform order. The first
+/// enabled account backs the app's default request context; every page shows
+/// all platforms, so no account is singled out to the user.
 @MainActor
 final class AggregateMode: ObservableObject {
     static let shared = AggregateMode()
@@ -16,26 +17,85 @@ final class AggregateMode: ObservableObject {
 
     /// Platforms whose accounts are signed in but switched off.
     @Published private(set) var disabledProviders: Set<MusicProvider>
+    /// Platforms switched on without an account: browsed as a guest.
+    @Published private(set) var guestProviders: Set<MusicProvider>
     /// Libraries of the platforms other than the active one, which `AccountStore` owns.
     @Published private(set) var libraries: [MusicProvider: Library] = [:]
     @Published private(set) var loadingProviders: Set<MusicProvider> = []
+    /// Every platform, in the order chosen in account management. It ranks the
+    /// platforms for playback, home shelves, the library and search results.
+    @Published private(set) var order: [MusicProvider]
     private var gates: [MusicProvider: PanelRefreshGate] = [:]
     private var pendingLikes: Set<Int> = []
     private var account: AccountStore { .shared }
     private var manager: MusicAccountManager { .shared }
 
     private static let disabledKey = "music.aggregate.disabledProviders"
-    private static let baseKey = "music.aggregate.baseProvider"
+    private static let orderKey = "music.aggregate.providerOrder"
+    private static let guestKey = "music.aggregate.guestProviders"
     private let defaults = UserDefaults.standard
 
     private init() {
         disabledProviders = Set((defaults.stringArray(forKey: Self.disabledKey) ?? []).compactMap(MusicProvider.init(rawValue:)))
+        guestProviders = Set((defaults.stringArray(forKey: Self.guestKey) ?? []).compactMap(MusicProvider.init(rawValue:)))
+        order = Self.normalized(defaults.stringArray(forKey: Self.orderKey) ?? [])
     }
 
-    /// Signed-in and enabled platforms, in the app's platform order.
-    var providers: [MusicProvider] {
-        MusicProvider.allCases.filter { isEnabled($0) && userID(of: $0) != nil }
+    /// Saved order first; platforms added later go to the end.
+    nonisolated static func normalized(_ saved: [String]) -> [MusicProvider] {
+        var result: [MusicProvider] = []
+        for provider in saved.compactMap(MusicProvider.init(rawValue:)) where !result.contains(provider) {
+            result.append(provider)
+        }
+        return result + MusicProvider.allCases.filter { !result.contains($0) }
     }
+
+    /// Moves platforms in the order, as List's onMove reports it.
+    func move(fromOffsets source: IndexSet, toOffset destination: Int) {
+        var next = order
+        let moving = source.sorted().map { next[$0] }
+        for index in source.sorted(by: >) { next.remove(at: index) }
+        let target = destination - source.filter { $0 < destination }.count
+        next.insert(contentsOf: moving, at: min(max(target, 0), next.count))
+        setOrder(next)
+        Task { await adoptBase() }
+    }
+
+    /// Saves a new order. The default request context follows it on the next
+    /// `adoptBase()`, so a drag does not switch sessions at every step.
+    func setOrder(_ providers: [MusicProvider]) {
+        let next = Self.normalized(providers.map(\.rawValue))
+        guard next != order else { return }
+        order = next
+        defaults.set(next.map(\.rawValue), forKey: Self.orderKey)
+        account.objectWillChange.send()
+    }
+
+    /// Sorts platforms by the user's order.
+    func sorted(_ providers: some Sequence<MusicProvider>) -> [MusicProvider] {
+        let set = Set(providers)
+        return order.filter(set.contains)
+    }
+
+    /// Signed-in and enabled platforms, in the user's order.
+    var providers: [MusicProvider] {
+        order.filter { isEnabled($0) && userID(of: $0) != nil }
+    }
+
+    /// Enabled platforms whose recommendations and charts are aggregated:
+    /// the signed-in ones plus those switched on as a guest.
+    var browsingProviders: [MusicProvider] {
+        order.filter { isEnabled($0) && (userID(of: $0) != nil || guestProviders.contains($0)) }
+    }
+
+    /// Search needs no account: every platform, in the user's order.
+    var searchProviders: [MusicProvider] { order }
+
+    /// Whether a platform is browsed without signing in.
+    func isGuest(_ provider: MusicProvider) -> Bool { userID(of: provider) == nil }
+
+    /// Whether any signed-in, enabled platform has a music cloud drive.
+    var hasCloud: Bool { providers.contains { $0.supports(.cloud) } }
 
     /// The account each platform is used with.
     func account(of provider: MusicProvider) -> MusicAccount? {
@@ -54,8 +114,8 @@ final class AggregateMode: ObservableObject {
 
     func isEnabled(_ provider: MusicProvider) -> Bool { !disabledProviders.contains(provider) }
 
-    /// Whether the base account's platform is one of the enabled, signed-in ones.
-    var isBaseEnabled: Bool { isEnabled(account.provider) && account.hasAuthCookie }
+    /// Whether any account is signed in and enabled.
+    var hasLibrary: Bool { !providers.isEmpty }
 
     /// Whether this account's playlists and recommendations are shown.
     func isUsing(_ item: MusicAccount) -> Bool {
@@ -80,6 +140,18 @@ final class AggregateMode: ObservableObject {
         account.objectWillChange.send()
     }
 
+    /// Whether a platform without an account is switched on.
+    func isUsingGuest(_ provider: MusicProvider) -> Bool { isEnabled(provider) && guestProviders.contains(provider) }
+
+    /// Switches a platform without an account on or off; its content is browsed as a guest.
+    func toggleGuest(_ provider: MusicProvider) {
+        let enable = !isUsingGuest(provider)
+        if enable { guestProviders.insert(provider) } else { guestProviders.remove(provider) }
+        defaults.set(guestProviders.map(\.rawValue).sorted(), forKey: Self.guestKey)
+        if enable { setEnabled(true, provider: provider) }
+        account.objectWillChange.send()
+    }
+
     func setEnabled(_ enabled: Bool, provider: MusicProvider) {
         guard enabled != isEnabled(provider) else { return }
         if enabled { disabledProviders.remove(provider) } else { disabledProviders.insert(provider) }
@@ -92,27 +164,18 @@ final class AggregateMode: ObservableObject {
         account.objectWillChange.send()
     }
 
-    // MARK: - Base account
+    // MARK: - Default request context
 
-    func setBase(_ item: MusicAccount) async throws {
-        try await manager.makeBase(item)
-        setEnabled(true, provider: item.provider)
-        defaults.set(item.provider.rawValue, forKey: Self.baseKey)
-        await refresh(force: true)
-    }
-
-    /// Keeps the base on an enabled account, returning to the chosen platform once
-    /// it is enabled again. True when another account was adopted.
+    /// Keeps the app's default request context on the first enabled account in
+    /// the user's order. True when another account was adopted.
     @discardableResult
     func adoptBase() async -> Bool {
         guard !manager.isSwitching else { return false }
         let saved = Set(manager.accounts.map(\.provider))
-        let candidates = MusicProvider.allCases.filter {
+        let candidates = order.filter {
             isEnabled($0) && (saved.contains($0) || ($0 == account.provider && account.hasAuthCookie))
         }
-        let chosen = defaults.string(forKey: Self.baseKey).flatMap(MusicProvider.init(rawValue:)) ?? account.provider
-        guard let target = Self.base(chosen: chosen, current: account.provider, candidates: candidates) else { return false }
-        if defaults.string(forKey: Self.baseKey) == nil { defaults.set(target.rawValue, forKey: Self.baseKey) }
+        guard let target = Self.base(order: order, candidates: candidates) else { return false }
         guard target != account.provider || !account.hasAuthCookie else { return false }
         let owned = manager.accounts.filter { $0.provider == target }
         let live = manager.liveUserID(of: target)
@@ -121,9 +184,8 @@ final class AggregateMode: ObservableObject {
         return true
     }
 
-    nonisolated static func base(chosen: MusicProvider, current: MusicProvider, candidates: [MusicProvider]) -> MusicProvider? {
-        if candidates.contains(chosen) { return chosen }
-        return candidates.contains(current) ? current : candidates.first
+    nonisolated static func base(order: [MusicProvider], candidates: [MusicProvider]) -> MusicProvider? {
+        order.first(where: candidates.contains)
     }
 
     // MARK: - Library
@@ -170,6 +232,10 @@ final class AggregateMode: ObservableObject {
                 } else { liked = [] }
                 guard accepts(ticket, gate, provider, userID) else { return }
                 if pendingLikes.isEmpty { libraries[provider]?.likedIDs = Set(liked) }
+                if provider != .netease, let current = libraries[provider]?.playlists {
+                    let covered = current.map(PlatformMusicAPI.shared.applyingLikedCover)
+                    if covered != current { libraries[provider]?.playlists = covered }
+                }
                 libraries[provider]?.error = nil
                 success = true
             }

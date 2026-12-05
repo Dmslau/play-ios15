@@ -97,13 +97,21 @@ final class KugouMusicAPI {
         )
         try Task.checkCancellation()
         let json = response.json
-        let status = Self.deepInt(json, names: ["status"])
+        // The QR state is data.status; the top-level status only says the request went through.
+        let payload = json["data"] as? [String: Any]
+        let status = payload?["status"].map { Self.int($0) } ?? 1
         let token = Self.deepString(json, names: ["token", "user_token", "access_token", "key"])
         let userId = Self.deepString(json, names: ["userid", "user_id", "uid", "kugooid", "kugouid"]).filter(\.isNumber)
+        // 0 expired, 1 waiting, 2/3 scanned and awaiting confirmation, 4 confirmed.
+        // 3 is the in-between state right after confirming on the phone, not
+        // an expiry; treating it as expired dropped logins confirmed in the
+        // official app on the same device.
         guard !token.isEmpty, !userId.isEmpty else {
-            if status == 2 { return .scanned }
-            if status == 3 { return .expired }
-            return .waiting
+            switch status {
+            case 0 where payload?["status"] != nil: return .expired
+            case 2, 3, 4: return .scanned
+            default: return .waiting
+            }
         }
         let nick = Self.deepString(json, names: ["nickname", "nick", "username", "user_name", "uname"])
         let avatar = Self.deepString(json, names: ["avatar", "pic", "img", "headpic", "user_pic", "userpic"])
@@ -2471,46 +2479,6 @@ final class KugouMusicAPI {
             duration: song.duration, source: .kugou, kugouHash: song.kugouHash, kugouAlbumAudioId: song.kugouAlbumAudioId,
             kugouAlbumId: song.kugouAlbumId, kugouCloud: .init(ownerID: ownerID, fileID: string(raw["kv_id"]),
                 audioID: string(raw["audio_id"]), name: name, byteCount: Int64(string(raw["size"])) ?? 0))
-    }
-
-    func downloadResource(song: ProviderSong, track: Track, level: String, accountScope: String) async throws -> OfflineAudioResource {
-        let identity = try libraryIdentity()
-        guard song.kugouCloud == nil else { throw OfflineAudioError.unavailable }
-        let requested = ProviderAudioQuality(rawValue: level) ?? .exhigh
-        let metadata = Self.metadataQualities(song).contains(requested) && !Self.hasAliasedQualityHashes(song.kugouQualityHashes)
-            ? song : await playbackMetadata(for: song)
-        let hashes = Self.qualityHashCandidates(primary: metadata.kugouHash, qualityHashes: metadata.kugouQualityHashes, quality: requested)
-        for hash in hashes {
-            for profile in ["3116", "1005"] {
-                try Task.checkCancellation()
-                let params = Self.playbackParameters(hash: hash, albumAudioId: metadata.kugouAlbumAudioId, albumId: metadata.kugouAlbumId,
-                    quality: requested, credentials: identity.credentials, timestamp: Int(Date().timeIntervalSince1970), clientAppID: profile)
-                let response = try await request("/v5/url", baseURL: gateway, method: "GET", params: params, body: nil,
-                    headers: ["x-router": "trackercdn.kugou.com", "User-Agent": androidUA,
-                              "mid": params["mid"] ?? "-", "dfid": params["dfid"] ?? "-", "kg-rc": "1", "kg-thash": "5d816a0"])
-                if let resource = try? Self.downloadResource(json: response.json, track: track, accountScope: accountScope) { return resource }
-            }
-        }
-        throw OfflineAudioError.unavailable
-    }
-
-    static func downloadResource(json: [String: Any], track: Track, accountScope: String) throws -> OfflineAudioResource {
-        let data = json["data"] as? [String: Any] ?? json
-        guard int(json["status"] ?? data["status"]) == 1, int(json["error_code"] ?? 0) == 0,
-              int(data["is_free_part"] ?? data["isFreePart"] ?? data["IsFreePart"] ?? 0) == 0,
-              data["free_part"] == nil, data["freeTrialInfo"] == nil,
-              let format = OfflineAudioFormat(rawValue: string(data["extName"] ?? data["extname"]).lowercased()),
-              let quality = playbackQuality(in: json), track.platformSong?.source == .kugou,
-              track.platformSong?.kugouCloud == nil,
-              let url = URL(string: playbackURL(in: json)), ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host != nil else { throw OfflineAudioError.unavailable }
-        let duration = double(data["timeLength"] ?? data["timelength"] ?? data["time_length"])
-        guard duration > 0, track.duration > 0, abs(duration - track.duration) <= max(2, track.duration * 0.03) else { throw OfflineAudioError.invalidAudio }
-        let md5 = string(data["fileHash"] ?? data["hash"]).lowercased()
-        let descriptor = OfflineAudioDescriptor(identity: .init(accountScope: accountScope, trackID: track.id, source: "kugou",
-            quality: quality.rawValue, format: format, contentMD5: md5),
-            byteCount: Int64(string(data["fileSize"] ?? data["filesize"])) ?? 0, duration: duration)
-        try descriptor.validate()
-        return .init(descriptor: descriptor, url: url)
     }
 
     private static func rsaEncryptRaw(_ data: Data, publicKeyBase64: String) -> Data? {

@@ -114,6 +114,7 @@ enum Destination: Hashable {
     case artistSection(Int, ArtistSection)
     case daily
     case toplists
+    case providerToplists(MusicProvider)
     case newAlbums
     case recommendedArtists
     case recents
@@ -122,9 +123,11 @@ enum Destination: Hashable {
     case librarySection(LibrarySection)
     case cloud
     case search(String)
+    case searchKind(SearchKindRoute)
     case qqBrowse(QQMusicBrowseKind)
     case exploreCategory(String)
     case aggregate(AggregatePage)
+    case platformPlaylists(MusicProvider)
 }
 
 extension Destination {
@@ -155,14 +158,17 @@ struct DestinationsModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content.navigationDestination(for: Destination.self) { destination in
-            sizedDestinationView(for: destination)
-                .id(destination)
-                #if os(iOS)
-                .environment(\.sceneScrollPage, .init(section: scrollPage?.section ?? .home,
-                                                    path: [destination]))
-                #endif
-                .playerContentInset()
-                .appNavigationBarBackground()
+            ReplaceableDestination(destination: destination) { shown in
+                sizedDestinationView(for: shown)
+                    #if os(iOS)
+                    .environment(\.sceneScrollPage, .init(section: scrollPage?.section ?? .home,
+                                                        path: [shown]))
+                    #endif
+            }
+            .id(destination)
+            .environment(\.pushedDestination, destination)
+            .playerContentInset()
+            .appNavigationBarBackground()
         }
     }
 
@@ -229,6 +235,8 @@ struct DestinationsModifier: ViewModifier {
             DailySongsView()
         case .toplists:
             ToplistsView()
+        case .providerToplists(let provider):
+            ProviderToplistsView(provider: provider)
         case .newAlbums:
             HomeBrowseView(kind: .albums)
         case .recommendedArtists:
@@ -245,12 +253,16 @@ struct DestinationsModifier: ViewModifier {
             CloudView()
         case .search(let query):
             SearchView(query: query)
+        case .searchKind(let route):
+            SearchKindView(route: route)
         case .qqBrowse(let kind):
             QQMusicBrowseView(kind: kind)
         case .exploreCategory(let category):
             ExploreCategoryView(category: category)
         case .aggregate(let page):
             AggregatePageView(page: page)
+        case .platformPlaylists(let provider):
+            PlatformPlaylistsView(provider: provider)
         }
     }
 }
@@ -397,7 +409,7 @@ private struct IPadDestinationBackButton: View {
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .foregroundStyle(Theme.accent)
         .modifier(IPadFloatingSurface())
         .accessibilityLabel("返回")
@@ -514,7 +526,7 @@ private struct DesktopDestinationBackButton: View {
                 .frame(width: 36, height: 36)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .foregroundStyle(Theme.accent)
         .modifier(DesktopFloatingSurface())
         .accessibilityLabel("返回")

@@ -138,6 +138,9 @@ struct PlaylistDetailView: View {
                 }
 
         }
+        .phoneCoverFlow(title: displayedDetail?.name ?? "", tracks: model.loadedScope == account.offlineScope ? playable : [],
+                        isLoading: model.isLoading, cover: displayedDetail?.coverURL, source: displayedDetail?.playSource ?? .playlist(playlistID),
+                        context: displayedDetail.map { .playlist(id: playlistID, name: $0.name) })
         .confirmationDialog("删除歌单？", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("删除歌单", role: .destructive) { deletePlaylist() }
             Button("取消", role: .cancel) {}
@@ -254,6 +257,7 @@ struct PlaylistDetailView: View {
                     tracks: filteredTracks,
                     source: detail.playSource,
                     context: .playlist(id: playlistID, name: detail.name),
+                    playbackQueue: playable,
                     showsLikeButton: !isLikedPlaylist,
                     removableFromPlaylistID: isOwnPlaylist ? playlistID : nil,
                     onRemoved: { track in Task { await model.remove(track) } },
@@ -343,7 +347,7 @@ struct PlaylistDetailView: View {
                     }
                 }
                 if isLikedPlaylist, provider.supports(.intelligenceList) {
-                    Button(action: startHeartbeat) { Label("心动", image: "HeartPulse") }
+                    Button(action: startHeartbeat) { Label("心动", systemImage: "waveform.path.ecg") }
                         .disabled(playable.isEmpty)
                 }
             if isOwnPlaylist, !isLikedPlaylist, provider.supportsPlaylistRename {

@@ -19,6 +19,7 @@ final class PanelRefreshGate {
         return ticket
     }
 
+    var isBusy: Bool { current != nil }
     func isCurrent(_ ticket: Ticket) -> Bool { current == ticket }
     func accepts(_ ticket: Ticket) -> Bool { isCurrent(ticket) && !Task.isCancelled }
     func finish(_ ticket: Ticket, success: Bool) {
@@ -178,10 +179,18 @@ enum SidebarResources {
         recents[key] = resource
         return resource
     }
-    static let cloud = PanelResource<NeteaseAPI.CloudResponse?>(nil)
+    /// Each account's cloud drive on its own platform.
+    private static var clouds: [String: PanelResource<NeteaseAPI.CloudResponse?>] = [:]
+    static func cloud(_ provider: MusicProvider, userID: String) -> PanelResource<NeteaseAPI.CloudResponse?> {
+        let key = "\(provider.rawValue):\(userID)"
+        if let resource = clouds[key] { return resource }
+        let resource = PanelResource<NeteaseAPI.CloudResponse?>(nil)
+        clouds[key] = resource
+        return resource
+    }
     static let daily = PanelResource<[Track]>([])
 
-    static func resetAccount() { recents.values.forEach { $0.reset() }; cloud.reset(); daily.reset() }
+    static func resetAccount() { recents.values.forEach { $0.reset() }; clouds.values.forEach { $0.reset() }; daily.reset() }
 
     static func libraryChanged() {
         AccountStore.shared.invalidateLibrary()

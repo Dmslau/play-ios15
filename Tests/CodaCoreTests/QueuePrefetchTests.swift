@@ -98,26 +98,27 @@ struct PlaybackQueuePlanTests {
         #expect(!QueuePrefetcher.permits(network: .unknown, lowPower: false))
     }
 
-    @Test func offlineScanSkipsMissingAndOtherAccountAssetsButTakesTheCache() async throws {
+    @Test func offlineScanSkipsMissingAssetsButTakesTheCache() async throws {
         let fixture = try OfflineAudioFixture(), store = fixture.store()
         defer { try? FileManager.default.removeItem(at: store.directory) }
-        func descriptor(_ id: Int, scope: String = "a") -> OfflineAudioDescriptor {
-            .init(identity: .init(accountScope: scope, trackID: id, source: "netease", quality: "exhigh", format: .mp3,
+        func descriptor(_ id: Int) -> OfflineAudioDescriptor {
+            .init(identity: .init(accountScope: DownloadManager.scope, trackID: id, source: "netease", quality: "exhigh", format: .mp3,
                                  contentMD5: fixture.descriptor.identity.contentMD5), byteCount: fixture.descriptor.byteCount, duration: 3)
         }
-        try await store.importFixture(fixture.data, descriptor: descriptor(4, scope: "b"))
         try await store.importFixture(fixture.data, descriptor: descriptor(5))
         let queue = try (1...5).map { try queueTrack($0) }
         let candidates = PlaybackQueuePlan.next(queue: queue, currentIndex: 0, inserted: [], fm: [], isFM: false, repeatAll: false)
-        let found = try #require(try await OfflineQueueSelector.firstAvailable(candidates, scope: "a", quality: "exhigh", store: store) { _ in false })
+        let found = try #require(try await OfflineQueueSelector.firstAvailable(candidates, quality: "exhigh", store: store) { _ in false })
         #expect(found.candidate.track.id == 5 && found.skipped == 3)
         #expect(found.lease != nil)
         #expect(queue.map(\.id) == [1, 2, 3, 4, 5])
         if let lease = found.lease { try await store.release(lease) }
-        // The song cache answers for a song no account downloaded.
-        let cached = try #require(try await OfflineQueueSelector.firstAvailable(candidates, scope: "c", quality: "exhigh", store: store) { $0 == 3 })
+        // The song cache answers for a song that was never downloaded.
+        let cached = try #require(try await OfflineQueueSelector.firstAvailable(candidates, quality: "exhigh", store: store) { $0 == 3 })
         #expect(cached.candidate.track.id == 3 && cached.lease == nil && cached.skipped == 1)
-        #expect(try await OfflineQueueSelector.firstAvailable(candidates, scope: "c", quality: "exhigh", store: store) { _ in false } == nil)
+        let empty = fixture.store()
+        defer { try? FileManager.default.removeItem(at: empty.directory) }
+        #expect(try await OfflineQueueSelector.firstAvailable(candidates, quality: "exhigh", store: empty) { _ in false } == nil)
     }
 }
 
@@ -127,11 +128,11 @@ struct QueuePrefetchTests {
     private final class Log: @unchecked Sendable {
         private let lock = NSLock()
         private var resolvedIDs: [Int] = []
-        private var keptIDs: [(Int, String?)] = []
+        private var keptIDs: [Int] = []
         func resolved(_ id: Int) { lock.lock(); resolvedIDs.append(id); lock.unlock() }
-        func kept(_ id: Int, scope: String?) { lock.lock(); keptIDs.append((id, scope)); lock.unlock() }
+        func kept(_ id: Int) { lock.lock(); keptIDs.append(id); lock.unlock() }
         var resolved: [Int] { lock.lock(); defer { lock.unlock() }; return resolvedIDs }
-        var kept: [(Int, String?)] { lock.lock(); defer { lock.unlock() }; return keptIDs }
+        var kept: [Int] { lock.lock(); defer { lock.unlock() }; return keptIDs }
     }
 
     private func makeCache() -> (AudioCache, URL) {
@@ -149,11 +150,11 @@ struct QueuePrefetchTests {
                             return .init(url: server.url, servedQuality: "exhigh",
                                          byteCount: byteCount ?? Int64(fixture.data.count), fileExtension: "mp3")
                         },
-                        completion: { track, scope in log.kept(track.id, scope: scope) })
+                        completion: { track in log.kept(track.id) })
     }
 
-    private func request(_ ids: [Int], scope: String? = "a", pending: Set<Int> = []) throws -> QueuePrefetchRequest {
-        .init(scope: scope, currentTrackID: 1, tracks: try ids.map { try queueTrack($0) }, quality: "exhigh",
+    private func request(_ ids: [Int], pending: Set<Int> = []) throws -> QueuePrefetchRequest {
+        .init(currentTrackID: 1, tracks: try ids.map { try queueTrack($0) }, quality: "exhigh",
               pendingDownloadTrackIDs: pending)
     }
 
@@ -169,7 +170,7 @@ struct QueuePrefetchTests {
         // The current song is never fetched; each song was resolved once and
         // landed in the cache at the quality the player will ask for.
         #expect(log.resolved == [2, 3])
-        #expect(log.kept.map(\.0) == [2, 3] && log.kept.allSatisfy { $0.1 == "a" })
+        #expect(log.kept == [2, 3])
         let entry = try #require(try await cache.entry(for: 2, requestedQuality: "exhigh"))
         #expect(entry.metadata.byteCount == Int64(fixture.data.count) && entry.metadata.servedQuality == "exhigh")
         #expect(try Data(contentsOf: entry.fileURL) == fixture.data)

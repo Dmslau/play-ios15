@@ -20,7 +20,7 @@ struct MusicServiceCatalogTests {
             #expect(MusicProvider.qq.supports(feature))
         }
         for feature: MusicServiceFeature in [.radarPlaylists, .regionalSongs, .highQualityPlaylists,
-                                             .intelligenceList, .profileStatistics, .cloudChanges, .downloads, .accountSync] {
+                                             .intelligenceList, .profileStatistics, .cloudChanges, .accountSync] {
             #expect(!MusicProvider.qq.supports(feature))
         }
         #expect(MusicProvider.qq.dailySongsTitle == "每日 30 首")

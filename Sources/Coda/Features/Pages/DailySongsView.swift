@@ -22,7 +22,7 @@ struct DailySongsView: View {
     var body: some View {
         let displayed = isLoading || errorMessage != nil ? [] : sort.tracks(tracks, matching: filter)
         ScenePreservingScrollView {
-            VStack(alignment: .leading, spacing: usesPhoneHeader ? 16 : 20) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                 if isLoading {
                     MusicLibraryHeaderSkeleton(showsSaveButton: false)
                 } else {
@@ -58,6 +58,8 @@ struct DailySongsView: View {
             }
         }
         .loadingCrossfade(isLoading)
+        .phoneCoverFlow(title: pageTitle, tracks: errorMessage == nil ? tracks : [], isLoading: isLoading && errorMessage == nil,
+                        cover: nil, source: .daily, context: .daily)
         // Applied to the content (not inside `.background`) so the artwork's
         // light/dark verdict also drives the foreground color scheme.
         .modifier(DetailArtworkBackground(artworkURL: tracks.first?.album.picUrl))

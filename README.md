@@ -34,16 +34,25 @@
 
 网易云音乐、QQ 音乐、酷狗音乐、汽水音乐、波点音乐，在同一个界面里搜索、收藏、播放，不必在五个 App 之间来回跳转。
 
-扫码或导入凭证即可登录。所有平台的账号并排陈列，在线状态与会员身份一目了然，轻点即可切换。登录数据可一键导出到剪贴板，换一台设备再导入，无需重新扫码。
+扫码或导入凭证即可登录。启用的平台一起工作：首页、探索、搜索与音乐库按账号合并展示，同一首歌只出现一次。登录数据可一键导出到剪贴板，换一台设备再导入，无需重新扫码。
 
 <p align="center">
-  <img src="docs/assets/screenshots/ios/home.png" width="19%" alt="网易云音乐首页">
-  <img src="docs/assets/screenshots/ios/home-qq.png" width="19%" alt="QQ 音乐首页">
-  <img src="docs/assets/screenshots/ios/home-kugou.png" width="19%" alt="酷狗音乐首页">
-  <img src="docs/assets/screenshots/ios/home-qishui.png" width="19%" alt="汽水音乐首页">
-  <img src="docs/assets/screenshots/ios/home-bodian.png" width="19%" alt="波点音乐首页">
+  <img src="docs/assets/screenshots/ios/home.png" width="23%" alt="聚合首页">
+  <img src="docs/assets/screenshots/ios/explore.png" width="23%" alt="聚合探索与排行榜">
+  <img src="docs/assets/screenshots/ios/search.png" width="23%" alt="聚合搜索">
+  <img src="docs/assets/screenshots/ios/library.png" width="23%" alt="音乐库">
 </p>
-<p align="center"><sub>网易云音乐 · QQ 音乐 · 酷狗音乐 · 汽水音乐 · 波点音乐</sub></p>
+<p align="center"><sub>首页 · 探索 · 搜索 · 音乐库</sub></p>
+
+## 横过来，翻一翻封面。
+
+iPhone 横屏时，音乐库、歌单与专辑变成带倒影的封面流，滑过每张封面都有轻微的触感反馈。
+
+<p align="center">
+  <img src="docs/assets/screenshots/ios/coverflow-library.png" width="48%" alt="封面流：音乐库">
+  <img src="docs/assets/screenshots/ios/coverflow-songs.png" width="48%" alt="封面流：歌单中的歌曲">
+</p>
+<p align="center"><sub>Cover Flow</sub></p>
 
 ## 每张封面，都是一种颜色。
 
@@ -86,12 +95,12 @@
 每日推荐、私人雷达、精选歌单、排行榜。单曲、歌手、专辑、歌单，一次搜索全部呈现。
 
 <p align="center">
-  <img src="docs/assets/screenshots/ios/featured.png" width="23%" alt="精选：歌单与排行榜">
-  <img src="docs/assets/screenshots/ios/search.png" width="23%" alt="搜索：歌手的单曲">
+  <img src="docs/assets/screenshots/ios/playlist.png" width="23%" alt="歌单页">
+  <img src="docs/assets/screenshots/ios/artist.png" width="23%" alt="歌手页">
   <img src="docs/assets/screenshots/ios/artist-3.png" width="23%" alt="歌手页：王菲">
   <img src="docs/assets/screenshots/ios/artist-5.png" width="23%" alt="歌手页：赵雷">
 </p>
-<p align="center"><sub>精选 · 搜索 · 歌手</sub></p>
+<p align="center"><sub>歌单 · 歌手</sub></p>
 
 ## 专辑与歌单，各有各的样子。
 
@@ -125,7 +134,7 @@
   <img src="docs/assets/screenshots/ios/lyrics.png" width="18%" alt="正在播放：歌词">
   <img src="docs/assets/screenshots/ios/landscape-player.png" width="64%" alt="横屏正在播放与同步歌词">
 </p>
-<p align="center"><sub>iOS 16 正在播放</sub></p>
+<p align="center"><sub>iOS 26 正在播放</sub></p>
 
 ### iPad
 
@@ -143,7 +152,11 @@
   <img src="docs/assets/screenshots/ipad/playlist.png" width="48%" alt="歌单页双列歌曲">
   <img src="docs/assets/screenshots/ipad/artist.png" width="48%" alt="歌手页与热门单曲">
 </p>
-<p align="center"><sub>iPadOS 26 · 推荐 · 探索 · 正在播放 · 评论 · 歌单 · 歌手</sub></p>
+<p align="center">
+  <img src="docs/assets/screenshots/ipad/search.png" width="48%" alt="聚合搜索">
+  <img src="docs/assets/screenshots/ipad/library.png" width="48%" alt="音乐库">
+</p>
+<p align="center"><sub>iPadOS 26 · 推荐 · 探索 · 正在播放 · 评论 · 歌单 · 歌手 · 搜索 · 音乐库</sub></p>
 
 ### Mac
 
@@ -206,3 +219,13 @@
 | [jiajia2222/Moumusic](https://github.com/jiajia2222/Moumusic)                                                                                                                                                                                               | 自定义音源导入与 JavaScriptCore 承载      | 参考 |
 
 Coda 以 [AGPL-3.0-or-later](LICENSE) 发布；部分改编文件保留原许可证，并在文件头以 `SPDX-License-Identifier` 标明。
+
+## 支持 Coda
+
+Coda 开源免费。如果它对你有帮助，欢迎自愿捐赠，支持后续开发。
+
+<p align="center">
+  <img src="site/assets/donate-wechat.png" width="30%" alt="Coda 微信支付收款码">
+  <img src="site/assets/donate-alipay.png" width="30%" alt="Coda 支付宝收款码">
+</p>
+<p align="center"><sub>微信扫一扫 · 支付宝扫一扫</sub></p>

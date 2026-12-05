@@ -394,9 +394,10 @@ struct HomeToplistsSection: View {
                 .frame(minHeight: HomeLayout.headerHeight)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.headerPress)
             .accessibilityHint("查看全部排行榜")
             .padding(.horizontal, contentInset)
+            .aboveHorizontalScroller()
 
             if model.loadingModules.contains(.toplists) {
                 MusicLibraryLoadingView(rowsPerColumn: 10, scrollsHorizontally: true,
@@ -492,7 +493,7 @@ private struct HomeToplistPreview: View, Equatable {
                     VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
                         HStack(spacing: Theme.Spacing.tight) {
                             if let provider {
-                                PlatformBadge(provider: provider, size: 16).accessibilityHidden(true)
+                                PlatformMark(provider: provider, size: 16).accessibilityHidden(true)
                             }
                             Text(chart.name)
                                 .font(Theme.Typography.trackTitle)
@@ -514,7 +515,7 @@ private struct HomeToplistPreview: View, Equatable {
                 .frame(height: rowHeight)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.rowPress)
             .padding(.bottom, Self.headerGap)
             if let tracks, !tracks.isEmpty {
                 LazyVStack(spacing: 1) {

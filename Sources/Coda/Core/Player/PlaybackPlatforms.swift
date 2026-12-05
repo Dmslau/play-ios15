@@ -23,9 +23,50 @@ final class PlaybackPlatforms: ObservableObject {
         self.fetch = fetch
     }
 
-    /// Platforms the song may be played from, its own included.
+    /// Platforms the song may be switched to, its own included. Finding the song
+    /// is a search, which needs no account, so these are the search platforms.
     func providers(for track: Track) -> [MusicProvider] {
-        AggregateMode.shared.providers.filter { $0 == track.provider || $0.supports(.searchSongs) }
+        AggregateMode.shared.searchProviders.filter { $0 == track.provider || $0.supports(.searchSongs) }
+    }
+
+    /// Platforms playback may prefer on its own: only those the user browses,
+    /// so starting a song does not search every platform.
+    private func preferredProviders(for track: Track) -> [MusicProvider] {
+        AggregateMode.shared.browsingProviders.filter { $0 == track.provider || $0.supports(.searchSongs) }
+    }
+
+    /// How long playback waits for the ranked platforms before using the song's own.
+    static let preferenceTimeout: TimeInterval = 2.5
+
+    /// The song on the highest-ranked platform that lists it and lets it play,
+    /// when that platform ranks above the song's own; nil keeps the song as it is.
+    /// When the song's own platform cannot play it either, the highest-ranked
+    /// platform that lists it wins, so a paid song follows the order too.
+    /// Every ranked platform is asked at once and the answer follows the order.
+    func preferredVersion(of track: Track) async -> Track? {
+        guard !track.isCloud else { return nil }
+        let candidates = Self.ranked(above: track.provider, in: preferredProviders(for: track))
+        guard !candidates.isEmpty else { return nil }
+        let ownPlays = canPlay(track)
+        let lookups = candidates.map { provider in
+            (provider, Task { try? await self.version(of: track, on: provider) })
+        }
+        let found = try? await UnblockResolver.withTimeout(Self.preferenceTimeout) { @MainActor in
+            var listed: Track?
+            for (_, lookup) in lookups {
+                guard let version = await lookup.value else { continue }
+                if self.canPlay(version) { return version }
+                if listed == nil, !ownPlays { listed = version }
+            }
+            return listed
+        }
+        return found ?? nil
+    }
+
+    /// The platforms that outrank `provider`; all of them when it is not ranked.
+    nonisolated static func ranked(above provider: MusicProvider, in order: [MusicProvider]) -> [MusicProvider] {
+        guard let index = order.firstIndex(of: provider) else { return order }
+        return Array(order[..<index])
     }
 
     func isMissing(_ track: Track, on provider: MusicProvider) -> Bool {

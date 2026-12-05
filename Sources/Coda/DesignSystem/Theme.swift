@@ -1,3 +1,4 @@
+import QuartzCore
 import SwiftUI
 
 /// Design tokens: color, radius, spacing, layout metrics.
@@ -119,12 +120,6 @@ enum Theme {
         }
         /// Cover cards everywhere match the home radar cards.
         static let cardSize: CGFloat = 178
-        static func fittedShelfCardSize(availableWidth: CGFloat, leadingInset: CGFloat, spacing: CGFloat = 16) -> CGFloat {
-            let usableWidth = availableWidth - leadingInset - spacing
-            // A zero-width proposal while the split view is resizing still needs one 1pt card.
-            let visibleCount = max(1, Int(ceil((usableWidth + spacing) / (cardSize + spacing))))
-            return max(1, (usableWidth - CGFloat(visibleCount - 1) * spacing) / CGFloat(visibleCount))
-        }
         /// Row height for a shelf of cover cards: artwork, then up to two lines
         /// of title and one of subtitle.
         static let coverShelfHeight: CGFloat = cardSize + 96
@@ -189,6 +184,14 @@ enum AppAnimation {
     static let spring = Animation.spring(response: 0.35, dampingFraction: 0.7)
     static let bouncy = Animation.spring(response: 0.4, dampingFraction: 0.6)
     static let snappy = Animation.spring(response: 0.25, dampingFraction: 0.8)
+
+    /// 左右推入：iPhone 底栏、横屏快捷栏与 Cover Flow 换行共用同一时长和曲线，
+    /// SwiftUI 位移、`CATransition` 推入与 Core Animation 换行因此步调一致。
+    enum PageSlide {
+        static let duration: Double = 0.38
+        static var animation: Animation { .timingCurve(0.32, 0.72, 0, 1, duration: duration) }
+        static var timing: CAMediaTimingFunction { CAMediaTimingFunction(controlPoints: 0.32, 0.72, 0, 1) }
+    }
 
     static let staggerDelay = 0.04
     static let maxStaggerDelay = 0.4

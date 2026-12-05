@@ -19,6 +19,7 @@ struct ArtistDetailView: View {
 
     private let player = PlayerService.shared
     @Environment(\.openDestination) private var openDestination
+    @Environment(\.replaceDestination) private var replaceDestination
     @EnvironmentObject private var account: AccountStore
     private var layout = ProfileDetailLayout()
 
@@ -197,6 +198,10 @@ struct ArtistDetailView: View {
         }
     }
 
+    private func page(_ artist: ArtistSummary) -> PlatformPage {
+        .artist(artist, id: artistID, provider: provider)
+    }
+
     private func detailActions(_ artist: ArtistSummary, horizontalPadding: CGFloat? = nil) -> some View {
         PlaylistPrimaryActions(
             isSaved: isFollowed,
@@ -213,9 +218,11 @@ struct ArtistDetailView: View {
             horizontalPadding: horizontalPadding
         ) {
             Menu {
+                PlatformPageMenu(page: page(artist), replace: replaceDestination)
                 DownloadCollectionButton(tracks: hotSongs, owner: "artist:\(artistID)",
                                          name: "\(artist.name) · 热门单曲", menuPresentation: true)
             } label: { PlaylistMoreLabel() }
+            .preparesPlatforms(of: page(artist))
             .accessibilityLabel("更多操作")
             .accessibilityIdentifier("artistMoreActions")
         }

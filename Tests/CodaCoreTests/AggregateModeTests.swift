@@ -19,11 +19,25 @@ import Testing
         #expect(context.current == .netease)
     }
 
-    @Test func baseFollowsTheEnabledPlatforms() {
-        #expect(AggregateMode.base(chosen: .qq, current: .netease, candidates: [.netease, .qq]) == .qq)
-        #expect(AggregateMode.base(chosen: .qq, current: .kugou, candidates: [.netease, .kugou]) == .kugou)
-        #expect(AggregateMode.base(chosen: .qq, current: .qq, candidates: [.netease, .kugou]) == .netease)
-        #expect(AggregateMode.base(chosen: .qq, current: .qq, candidates: []) == nil)
+    @Test func baseIsTheFirstEnabledPlatformInOrder() {
+        let order: [MusicProvider] = [.bodian, .qq, .netease, .qishui, .kugou]
+        #expect(AggregateMode.base(order: order, candidates: [.netease, .qq]) == .qq)
+        #expect(AggregateMode.base(order: order, candidates: [.kugou, .netease]) == .netease)
+        #expect(AggregateMode.base(order: order, candidates: []) == nil)
+    }
+
+    @Test func onlyHigherRankedPlatformsAreTriedFirst() {
+        let order: [MusicProvider] = [.qq, .netease, .kugou]
+        #expect(PlaybackPlatforms.ranked(above: .kugou, in: order) == [.qq, .netease])
+        #expect(PlaybackPlatforms.ranked(above: .qq, in: order).isEmpty)
+        // A platform outside the order is outranked by all of it.
+        #expect(PlaybackPlatforms.ranked(above: .bodian, in: order) == order)
+    }
+
+    @Test func savedOrderKeepsEveryPlatformOnce() {
+        #expect(AggregateMode.normalized(["qq", "bodian", "qq", "unknown"])
+                == [.qq, .bodian, .netease, .kugou, .qishui])
+        #expect(AggregateMode.normalized([]) == MusicProvider.allCases)
     }
 
     @Test func listeningModesAreKeptPerAccount() throws {

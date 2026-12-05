@@ -14,7 +14,7 @@ struct OnboardingView: View {
 
     @ObservedObject private var account = AccountStore.shared
     @ObservedObject private var manager = MusicAccountManager.shared
-    @State private var loginProvider: MusicProvider?
+    @State private var isSavingLogin = false
     @State private var index = 0
 
     private var current: Step { steps.indices.contains(index) ? steps[index] : .signIn }
@@ -54,14 +54,9 @@ struct OnboardingView: View {
         .frame(width: 480, height: 640)
         #endif
         .interactiveDismissDisabled()
-        .sheet(item: $loginProvider) { provider in
-            LoginSheet(addingProvider: provider)
-                .environmentObject(account)
-        }
         // Signing in activates the new account; the guide is done.
         .onChange(of: account.isLoggedIn) { loggedIn in
             guard loggedIn, current == .signIn else { return }
-            loginProvider = nil
             onFinish()
         }
     }
@@ -74,63 +69,47 @@ struct OnboardingView: View {
         }
     }
 
+    /// The same platform switcher and QR as the login sheet, inline under the welcome.
     private var signInPage: some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: 24)
-            appIcon
-                .resizable()
-                .scaledToFit()
-                .frame(width: 84, height: 84)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
-                .accessibilityHidden(true)
-            Text("欢迎使用 Coda")
-                .font(.system(size: 28, weight: .bold))
-                .padding(.top, 20)
-            Text("登录音乐平台账号，同步歌单、每日推荐和会员音质。之后可在设置中添加更多账号并随时切换。")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 8)
-                .padding(.horizontal, 8)
+        ScrollView {
+            VStack(spacing: 0) {
+                appIcon
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 64, height: 64)
+                    .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
+                    .accessibilityHidden(true)
+                Text("欢迎使用 Coda")
+                    .font(.system(size: 26, weight: .bold))
+                    .padding(.top, 14)
+                Text("登录音乐平台账号，同步歌单、每日推荐和会员音质。之后可在设置中添加更多账号并随时切换。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
+                    .padding(.horizontal, 8)
 
-            VStack(spacing: 10) {
-                ForEach(MusicProvider.allCases) { provider in
-                    Button { loginProvider = provider } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "person.crop.circle.badge.plus")
-                                .font(.system(size: 20))
-                                .foregroundStyle(Theme.accent)
-                            Text("登录\(provider.name)")
-                                .font(.body.weight(.medium))
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(height: 52)
-                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.quaternary.opacity(0.6)))
-                        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
+                // Adds the scanned account; signing in flips isLoggedIn, which finishes the guide.
+                PlatformLoginPanel(initialProvider: MusicProvider.allCases[0], addsAccount: true,
+                                   isBusy: $isSavingLogin, onDone: onFinish)
+                    .frame(maxWidth: 340)
+                    .padding(.top, 20)
                     .disabled(manager.isSwitching)
-                }
-            }
-            .padding(.top, 28)
 
-            Spacer(minLength: 24)
-            Button("稍后再说", action: onFinish)
-                .buttonStyle(.plain)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .padding(.bottom, 24)
+                Button("稍后再说", action: onFinish)
+                    .buttonStyle(.plain)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 20)
+                    .disabled(isSavingLogin)
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 20)
+            .frame(maxWidth: 440)
+            .frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, 24)
-        .frame(maxWidth: 440)
-        .frame(maxWidth: .infinity)
     }
 
     private var appIcon: Image {

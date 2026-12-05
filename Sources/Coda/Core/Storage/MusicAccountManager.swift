@@ -210,6 +210,10 @@ final class MusicAccountManager: ObservableObject {
                 let auth = QQMusicAuth(persistsSession: false)
                 auth.importCookies(item.credentials, nickname: item.nickname)
                 membership = try await auth.membershipStatus()
+                // Accounts added before the profile was read on login still show the placeholder name.
+                if item.avatarURL == nil || QQMusicAuth.isPlaceholderNickname(item.nickname) {
+                    await updateProfile(of: item, from: Self.qqProfile(auth))
+                }
             case .qishui:
                 membership = try await QishuiMusicAPI.shared.membership(credentials: item.credentials)
             case .kugou:
@@ -231,6 +235,23 @@ final class MusicAccountManager: ObservableObject {
                 failedMembershipIDs.insert(item.id)
             }
         }
+    }
+
+    /// Nickname and avatar of a QQ login, read with that login's own credentials.
+    private static func qqProfile(_ auth: QQMusicAuth) async -> (nickname: String?, avatar: String?) {
+        await auth.fetchProfile()
+        let nick = auth.nickname
+        let logo = auth.exportedCredentials["logo"]
+        return (QQMusicAuth.isPlaceholderNickname(nick) ? nil : nick, logo?.isEmpty == false ? logo : nil)
+    }
+
+    private func updateProfile(of item: MusicAccount, from profile: (nickname: String?, avatar: String?)) async {
+        guard let index = accounts.firstIndex(where: { $0.id == item.id && $0.credentials == item.credentials }) else { return }
+        var next = accounts
+        var changed = false
+        if let nick = profile.nickname, nick != next[index].nickname { next[index].nickname = nick; changed = true }
+        if let avatar = profile.avatar, avatar != next[index].avatarURL { next[index].avatarURL = avatar; changed = true }
+        if changed { try? persist(next) }
     }
 
     /// Membership line shown under an account in settings and the sidebar.
@@ -365,6 +386,10 @@ final class MusicAccountManager: ObservableObject {
             let candidate = QQMusicAuth(persistsSession: false)
             candidate.importCookies(credentials, nickname: nickname)
             userID = candidate.uin
+            // The QR answer only carries the account ID; read the nickname and avatar like NetEase does.
+            let profile = await Self.qqProfile(candidate)
+            name = profile.nickname ?? name
+            avatar = profile.avatar
         case .qishui:
             let verified = try await QishuiMusicAPI.shared.profile(credentials: credentials)
             guard QishuiMusicAPI.string(verified["id"]) == credentials["userid"] else { throw QishuiError.expiredLogin }

@@ -69,6 +69,18 @@ extension EnvironmentValues {
     }
 }
 
+private struct ShowsTrackPlatformMarksKey: EnvironmentKey {
+    static let defaultValue = true
+}
+extension EnvironmentValues {
+    /// Whether rows mark the platforms in `trackVersions`; the versions still
+    /// drive the playing state and the version menu when hidden.
+    var showsTrackPlatformMarks: Bool {
+        get { self[ShowsTrackPlatformMarksKey.self] }
+        set { self[ShowsTrackPlatformMarksKey.self] = newValue }
+    }
+}
+
 struct TrackRow: View {
     /// Shared with the home chart header to keep its disclosure on the rank centerline.
     static let chartRankColumnWidth: CGFloat = 52
@@ -105,12 +117,16 @@ struct TrackRow: View {
     @ScaledMetric(relativeTo: .body) private var denseRowHeight: CGFloat = Theme.Layout.denseTrackRowHeight
     @Environment(\.denseTrackRows) private var denseRows
     @Environment(\.trackVersions) private var trackVersions
+    @Environment(\.showsTrackPlatformMarks) private var showsPlatformMarks
     @ScaledMetric(relativeTo: .body) private var compactAlbumRowHeight: CGFloat = 50
     // Native cells retain this view graph when rebound to another song. Scope
     // transient state and asynchronous completions to the song they belong to.
     @State private var hoveredTrackID: Int?
     #if os(iOS)
     @State private var addToPlaylistTrack: Track?
+    /// The song whose row is showing the tap highlight (cell-reuse safe).
+    @State private var tapHighlightTrackID: Int?
+    @State private var tapHighlightTask: Task<Void, Never>?
     #endif
     @State private var reducingRecommendationIDs: Set<Int> = []
     /// Only this track's download state, so another row's transfer cannot
@@ -187,7 +203,7 @@ struct TrackRow: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                 HStack(spacing: Theme.Spacing.tight + 2) {
-                    PlatformBadgeRow(providers: versions.map(\.provider), size: 14)
+                    if showsPlatformMarks { PlatformMarkRow(providers: versions.map(\.provider), size: 14) }
                     if showsAlbumSubtitle, !track.album.name.isEmpty {
                         Text("\(track.artistNames)\(!isCompact && style == .likedMusic ? " · " : " - ")\(track.album.name)")
                             .font(Theme.Typography.secondary)
@@ -247,6 +263,12 @@ struct TrackRow: View {
         // Keep the row and its virtual scroll extent in agreement (#3).
         .frame(height: rowHeight)
         .opacity(isPlayable && !needsNetwork ? 1 : 0.45)
+        #if os(iOS)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.Radius.standard, style: .continuous)
+                .fill(.primary.opacity(tapHighlightTrackID == track.id ? 0.08 : 0))
+        )
+        #endif
         .contentShape(Rectangle())
         .scrollAwareHover { hovering in
             // Scrolling moves many rows beneath the pointer. Avoid starting a
@@ -259,6 +281,7 @@ struct TrackRow: View {
         }
         #else
         .onTapGesture {
+            flashTapHighlight()
             playSelectedTrack()
         }
         #endif
@@ -272,9 +295,30 @@ struct TrackRow: View {
             hoveredTrackID = nil
             #if os(iOS)
             addToPlaylistTrack = nil
+            tapHighlightTask?.cancel()
+            tapHighlightTask = nil
+            tapHighlightTrackID = nil
             #endif
         }
     }
+
+    #if os(iOS)
+    /// Table-cell style select-then-fade, since the row is a tap gesture and
+    /// has no pressed state of its own.
+    private func flashTapHighlight() {
+        let id = track.id
+        tapHighlightTask?.cancel()
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) { tapHighlightTrackID = id }
+        tapHighlightTask = Task { @MainActor in
+            do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+            withAnimation(.easeOut(duration: 0.4)) {
+                if tapHighlightTrackID == id { tapHighlightTrackID = nil }
+            }
+        }
+    }
+    #endif
 
     private func playSelectedTrack() {
         if needsNetwork { ToastCenter.shared.show(String(localized: "此歌曲需要联网播放")) }
@@ -287,7 +331,7 @@ struct TrackRow: View {
         Button(action: onPlay) {
             artworkImage
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableButtonStyle(pressScale: 0.92))
         .disabled(!isPlayable)
         .accessibilityLabel("播放：\(track.name)")
         #else
@@ -810,6 +854,9 @@ struct TrackListView: View {
     var source: PlaySource = .none
     /// The place this list belongs to, for the Dock menu's recents.
     var context: PlayContext?
+    /// Queue started by tapping a row; defaults to the displayed tracks, so a
+    /// filtered list can still play its whole collection.
+    var playbackQueue: [Track]?
     var removableFromPlaylistID: Int?
     var onRemoved: ((Track) -> Void)?
     var onDeleteFromCloud: ((Track) -> Void)?
@@ -894,7 +941,7 @@ struct TrackListView: View {
                 : { replacement in recommendationHandler?(track, replacement) },
             onDeleteFromCloud: onDeleteFromCloud
         ) {
-            player.play(tracks: tracks, source: source, startAt: track,
+            player.play(tracks: playbackQueue ?? tracks, source: source, startAt: track,
                         context: context)
         }
         return VStack(spacing: 0) {

@@ -45,6 +45,14 @@ struct DesktopNowPlayingPresentation<Content: View>: NSViewRepresentable {
                         .environment(\.self, context.environment)))
     }
 
+    /// A full-window surface takes the proposed size. The default asks AppKit
+    /// for the view's fitting size, which builds a temporary constraint engine
+    /// over every hosted view; with playback updating this representable that
+    /// ran on each frame and was the largest main-thread cost in the player.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: PlayerSurface, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
     static func dismantleNSView(_ view: PlayerSurface, coordinator: ()) {
         view.cancelPresentation()
     }

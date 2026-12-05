@@ -19,29 +19,34 @@ struct PlaylistHeader<Actions: View>: View {
     @ViewBuilder var actions: () -> Actions
 
     var body: some View {
-        if usesWideDetailHeader {
-            IPadDetailHeader(artworkURL: artworkURL, title: title,
-                                 subtitle: subtitle, avatarURL: avatarURL,
-                                 metadataText: metadataText, searchText: $filter,
-                                 searchFocused: $searchFocused, searchPlaceholder: searchPlaceholder,
-                                 isLoading: isLoading, actions: actions)
-        } else {
-            VStack(spacing: 0) {
-                // Search is static page chrome. Keep its actual geometry rather
-                // than presenting it as the first, cover-like skeleton block.
-                PlaylistSearchBar(text: $filter, isFocused: $searchFocused,
-                                      placeholder: searchPlaceholder)
-                    .disabled(isLoading)
-                .padding(.horizontal, phoneLayout.contentInset)
-                .padding(.top, Theme.Spacing.small)
+        Group {
+            if usesWideDetailHeader {
+                IPadDetailHeader(artworkURL: artworkURL, title: title,
+                                     subtitle: subtitle, avatarURL: avatarURL,
+                                     metadataText: metadataText, searchText: $filter,
+                                     searchFocused: $searchFocused, searchPlaceholder: searchPlaceholder,
+                                     isLoading: isLoading, actions: actions)
+            } else {
+                VStack(spacing: 0) {
+                    // Search is static page chrome. Keep its actual geometry rather
+                    // than presenting it as the first, cover-like skeleton block.
+                    PlaylistSearchBar(text: $filter, isFocused: $searchFocused,
+                                          placeholder: searchPlaceholder)
+                        .disabled(isLoading)
+                    .padding(.horizontal, phoneLayout.contentInset)
+                    .padding(.top, Theme.Spacing.small)
 
-                PlaylistDetailHero(artworkURL: artworkURL, title: title,
-                                       subtitle: subtitle, avatarURL: avatarURL,
-                                       metadataText: metadataText, isLoading: isLoading, actions: actions)
+                    PlaylistDetailHero(artworkURL: artworkURL, title: title,
+                                           subtitle: subtitle, avatarURL: avatarURL,
+                                           metadataText: metadataText, isLoading: isLoading,
+                                           bottomPadding: 0, actions: actions)
+                }
             }
         }
+        // The page's stack spacing and the song panel's own inset already separate
+        // the header from its rows; pull the rows closer to the actions.
+        .padding(.bottom, -Theme.Spacing.small)
     }
-
 }
 
 /// The same search surface above phone heroes and iPad detail headers.
@@ -80,6 +85,7 @@ struct PlaylistDetailHero<Actions: View>: View {
     var circularArtwork = false
     var showsAvatar = true
     var isLoading = false
+    var bottomPadding: CGFloat = Theme.Spacing.small
     @ViewBuilder var actions: () -> Actions
 
     @State private var availableWidth: CGFloat = 320
@@ -166,7 +172,7 @@ struct PlaylistDetailHero<Actions: View>: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.top, Theme.Spacing.section)
-        .padding(.bottom, Theme.Spacing.section)
+        .padding(.bottom, bottomPadding)
         .background {
             GeometryReader { geometry in
                 Color.clear
@@ -259,6 +265,8 @@ struct PlaylistPrimaryActions<More: View>: View {
     var saveAccessibilityLabel: String? = nil
     var saveAccessibilityIdentifier = "playlistSubscribe"
     var horizontalPadding: CGFloat? = nil
+    /// A menu left of the play button.
+    var leadingMenu: AnyView? = nil
     @ViewBuilder var more: () -> More
 
     @Environment(\.colorScheme) private var colorScheme
@@ -286,6 +294,13 @@ struct PlaylistPrimaryActions<More: View>: View {
                     ?? (isSaved ? String(localized: "取消收藏歌单") : String(localized: "收藏歌单")))
                 .accessibilityIdentifier(saveAccessibilityIdentifier)
             }
+
+            leadingMenu
+                #if os(macOS)
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                #endif
 
             Button(action: onPlayAll) {
                 Group {
@@ -332,6 +347,48 @@ struct PlaylistMoreLabel: View {
             #else
             .compatGlass(interactive: true, in: Circle())
             #endif
+    }
+}
+
+/// The shown history's platform, with the mark covers carry; nil is this device.
+struct HistorySourceMenu: View {
+    @Binding var selection: MusicProvider?
+    let providers: [MusicProvider]
+    /// What nil stands for: this device's history, or every platform's cloud.
+    var allTitle = String(localized: "本地")
+    var allIcon = "clock.fill"
+    var title = String(localized: "记录来源")
+    var accessibilityID = "recentsSourceMenu"
+
+    var body: some View {
+        Menu {
+            Picker(title, selection: $selection) {
+                Text(allTitle).tag(MusicProvider?.none)
+                ForEach(providers) { Text($0.name).tag(MusicProvider?.some($0)) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            icon
+                .frame(width: PlaylistActionMetrics.height, height: PlaylistActionMetrics.height)
+                #if os(macOS)
+                .compatGlass(in: Circle())
+                .contentShape(Rectangle())
+                #else
+                .compatGlass(interactive: true, in: Circle())
+                #endif
+        }
+        .accessibilityLabel(title)
+        .accessibilityValue(selection?.name ?? allTitle)
+        .accessibilityIdentifier(accessibilityID)
+    }
+
+    @ViewBuilder
+    private var icon: some View {
+        if let selection {
+            PlatformMark(provider: selection, size: 24)
+        } else {
+            Image(systemName: allIcon).font(.title2.weight(.semibold))
+        }
     }
 }
 

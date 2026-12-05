@@ -17,7 +17,7 @@ struct SidebarView: View {
     @ObservedObject private var aggregateMode = AggregateMode.shared
     @ScaledMetric(relativeTo: .headline) private var identityTextSize: CGFloat = 14
     @ScaledMetric(relativeTo: .title2) private var sectionTextSize: CGFloat = 20
-    @State private var showNewPlaylist = false
+    @State private var newPlaylistProvider: MusicProvider?
     @State private var newPlaylistName = ""
     @State private var showAccountSwitcher = false
     @State private var isHoveringIdentity = false
@@ -31,78 +31,53 @@ struct SidebarView: View {
             SidebarSection {
                 row(.home, title: "推荐", icon: "house.fill")
                 // One 探索 entry, as in the tab bar: search with the 精选 shelves under it.
-                row(.search, title: "探索", icon: "magnifyingglass")
-                row(.account, title: "账户", icon: "person.crop.circle")
+                row(.search, title: "探索", icon: "safari.fill")
+                row(.account, title: "音乐库", icon: NavigationSymbol.library)
             } header: {
                 sectionTitle("音乐")
             }
 
-            if !aggregateMode.isBaseEnabled {
+            if !aggregateMode.hasLibrary {
                 SidebarSection {
-                    if account.provider.supports(.downloads) {
-                        row(.downloaded, title: "已下载", icon: "arrow.down.circle.fill")
-                    }
+                    row(.downloaded, title: "我的下载", icon: NavigationSymbol.downloads)
                     row(.recents, title: "最近播放", icon: "clock.fill")
-                } header: {
-                    sectionTitle("我的")
-                }
-            }
-            if aggregateMode.isBaseEnabled {
-                SidebarSection {
-                    if account.provider == .netease || account.likedSongsPlaylist != nil {
-                        row(.likedSongs, title: "我喜欢的音乐", icon: "heart.fill")
-                    }
-                    if account.provider.supports(.downloads) {
-                        row(.downloaded, title: "已下载", icon: "arrow.down.circle.fill")
-                    }
-                    row(.recents, title: "最近播放", icon: "clock.fill")
-                    if account.provider.supports(.collectionAlbums) || account.provider.supports(.collectionArtists) {
-                        row(.collections, title: "我的收藏", icon: "star.fill")
-                    }
-                    if account.provider.supports(.cloud) {
+                    if aggregateMode.hasCloud {
                         row(.cloud, title: "音乐云盘", icon: "icloud.fill")
                     }
                 } header: {
                     sectionTitle("我的")
                 }
-
-                let created = entries { aggregateMode.isCreated($0, on: $1) && $0.id != account.likedSongsPlaylist?.id }
-                if !created.isEmpty || account.provider.supports(.playlistCreation) {
-                    SidebarSection {
-                        ForEach(created) { entry in
-                            playlistRow(entry).transition(playlistTransition)
-                        }
-                    } header: {
-                        HStack(spacing: 4) {
-                            sectionTitle("我的歌单")
-                            Spacer()
-                            Button {
-                                showNewPlaylist = true
-                            } label: {
-                                Image(systemName: "plus")
-                                    .font(.system(size: 16, weight: .medium))
-                                    .frame(width: SidebarLayout.hitSize, height: SidebarLayout.hitSize)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel("新建歌单")
-                            .disabled(!account.provider.supports(.playlistCreation))
-                        }
+            }
+            if aggregateMode.hasLibrary {
+                SidebarSection {
+                    // Every platform's liked songs together; each list stays in its platform below.
+                    if aggregateMode.providers.contains(where: { $0 == .netease || aggregateMode.likedPlaylist(of: $0) != nil }) {
+                        row(.likedSongs, title: "我喜欢的音乐", icon: "heart.fill")
                     }
-                    .modifier(PlaylistEditAnimation(ids: created.map(\.id), owner: libraryOwner))
+                    row(.recents, title: "最近播放", icon: "clock.fill")
+                    if aggregateMode.providers.contains(where: { $0.supports(.collectionAlbums) || $0.supports(.collectionArtists) }) {
+                        row(.collections, title: "我的收藏", icon: "star.fill")
+                    }
+                    if aggregateMode.hasCloud {
+                        row(.cloud, title: "音乐云盘", icon: "icloud.fill")
+                    }
+                    row(.downloaded, title: "我的下载", icon: NavigationSymbol.downloads)
+                } header: {
+                    sectionTitle("我的")
                 }
 
-                let saved = entries { !aggregateMode.isCreated($0, on: $1) && $0.id != account.likedSongsPlaylist?.id }
-                if !saved.isEmpty {
-                    SidebarSection {
-                        ForEach(saved) { entry in
-                            playlistRow(entry).transition(playlistTransition)
+                ForEach(aggregateMode.providers) { provider in
+                    let playlists = sidebarPlaylists(of: provider)
+                    if !playlists.isEmpty || provider.supports(.playlistCreation) {
+                        SidebarSection {
+                            ForEach(playlists) { entry in
+                                playlistRow(entry).transition(playlistTransition)
+                            }
+                        } header: {
+                            platformHeader(provider)
                         }
-                    } header: {
-                        sectionTitle("收藏的歌单")
+                        .modifier(PlaylistEditAnimation(ids: playlists.map(\.id), owner: libraryOwner))
                     }
-                    .modifier(PlaylistEditAnimation(ids: saved.map(\.id), owner: libraryOwner))
                 }
             }
         }
@@ -114,12 +89,39 @@ struct SidebarView: View {
         var id: String { "\(provider.rawValue):\(playlist.id)" }
     }
 
-    /// The enabled platforms' playlists, platform by platform.
-    private func entries(_ include: (PlaylistSummary, MusicProvider) -> Bool) -> [PlaylistEntry] {
-        aggregateMode.providers.flatMap { provider in
-            aggregateMode.playlists(of: provider).filter { include($0, provider) }
-                .map { PlaylistEntry(playlist: $0, provider: provider) }
+    /// One platform's playlists in the library page's order, its 「我喜欢」 first.
+    private func sidebarPlaylists(of provider: MusicProvider) -> [PlaylistEntry] {
+        let likedID = provider == account.provider ? account.likedSongsPlaylist?.id : nil
+        return aggregateMode.orderedPlaylists(of: provider, likedID: likedID)
+            .map { PlaylistEntry(playlist: $0, provider: provider) }
+    }
+
+    private func platformHeader(_ provider: MusicProvider) -> some View {
+        HStack(spacing: 8) {
+            PlatformMark(provider: provider, size: 20)
+            Text(provider.name)
+                .font(.system(size: sectionTextSize, weight: .bold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            if provider.supports(.playlistCreation) {
+                Button {
+                    newPlaylistProvider = provider
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 16, weight: .medium))
+                        .frame(width: SidebarLayout.hitSize, height: SidebarLayout.hitSize)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help("新建歌单")
+                .accessibilityLabel("新建歌单")
+            }
         }
+        .frame(minHeight: SidebarLayout.hitSize)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isHeader)
     }
 
     /// Whose library the sidebar shows; playlist edits animate only within one owner.
@@ -160,23 +162,35 @@ struct SidebarView: View {
         .scrollIndicators(.never)
 #endif
         .panelRefresh(key: "sidebar-library") { await account.refreshLibrary(force: $0) }
-        .alert("新建歌单", isPresented: $showNewPlaylist) {
+        .alert("新建歌单", isPresented: Binding(get: { newPlaylistProvider != nil },
+                                             set: { if !$0 { newPlaylistProvider = nil } }),
+               presenting: newPlaylistProvider) { provider in
             TextField("歌单名称", text: $newPlaylistName)
             Button("创建") {
-                let name = newPlaylistName.trimmingCharacters(in: .whitespaces)
+                let name = newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines)
                 newPlaylistName = ""
                 guard !name.isEmpty else { return }
                 Task {
                     do {
-                        try await NeteaseAPI.createPlaylist(name: name, isPrivate: false)
-                        await account.refreshLibrary()
+                        try await MusicProviderContext.scope(provider) {
+                            try await NeteaseAPI.createPlaylist(name: name, isPrivate: false)
+                        }
                         ToastCenter.shared.show(String(localized: "歌单已创建"))
+                        // The current platform's lists live on the account; the others on the aggregate.
+                        if provider == account.provider {
+                            await account.refreshLibrary(force: true)
+                        } else {
+                            await aggregateMode.refresh(force: true)
+                        }
+                    } catch is CancellationError {
                     } catch {
                         ToastCenter.shared.show(error.localizedDescription)
                     }
                 }
             }
             Button("取消", role: .cancel) { newPlaylistName = "" }
+        } message: { provider in
+            Text(provider.name)
         }
     }
 
@@ -209,14 +223,16 @@ struct SidebarView: View {
     private var accountSwitcher: some View {
         ScrollView {
             VStack(spacing: 10) {
-                ForEach(accountManager.accounts) { item in
-                    switcherRow(identity(for: item), isOn: aggregateMode.isUsing(item)) { toggle(item) }
-                }
-                // Platforms without an account lead to the settings page's login cards.
-                ForEach(guestProviders) { provider in
-                    switcherRow(.guest(provider), isOn: false) {
-                        showAccountSwitcher = false
-                        selection = .settings
+                // In the order set in account management; platforms without an
+                // account are browsed as a guest, and signing in lives in settings.
+                ForEach(AccountCardEntry.all) { entry in
+                    switch entry {
+                    case .account(let item):
+                        switcherRow(AccountCardIdentity(item), isOn: aggregateMode.isUsing(item)) { toggle(item) }
+                    case .guest(let provider):
+                        switcherRow(.guest(provider), isOn: aggregateMode.isUsingGuest(provider)) {
+                            aggregateMode.toggleGuest(provider)
+                        }
                     }
                 }
             }
@@ -230,7 +246,7 @@ struct SidebarView: View {
         .modifier(PopoverOnCompact())
     }
 
-    private func switcherRow(_ identity: SidebarIdentity, isOn: Bool, action: @escaping () -> Void) -> some View {
+    private func switcherRow(_ identity: AccountCardIdentity, isOn: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             SwitcherCard(identity: identity, isOn: isOn)
         }
@@ -241,18 +257,13 @@ struct SidebarView: View {
         .accessibilityAddTraits(isOn ? [.isSelected] : [])
     }
 
-    private var guestProviders: [MusicProvider] {
-        let signedIn = Set(accountManager.accounts.map(\.provider))
-        return MusicProvider.allCases.filter { !signedIn.contains($0) }
-    }
-
     private var currentAccount: MusicAccount? {
         guard let id = accountManager.currentID else { return nil }
         return accountManager.accounts.first { $0.id == id }
     }
 
     private var platformCount: String {
-        let count = aggregateMode.providers.count
+        let count = aggregateMode.browsingProviders.count
         return count == 0 ? String(localized: "未启用平台") : String(localized: "\(count) 个平台")
     }
 
@@ -260,13 +271,6 @@ struct SidebarView: View {
         Task {
             do { try await aggregateMode.toggle(item) } catch { ToastCenter.shared.show(error.localizedDescription) }
         }
-    }
-
-    private func identity(for item: MusicAccount) -> SidebarIdentity {
-        SidebarIdentity(provider: item.provider, isGuest: false, nickname: item.nickname, avatarURL: item.avatarURL,
-                        validity: accountManager.validity(for: item),
-                        membership: accountManager.membershipTitle(for: item),
-                        isMember: item.membership?.membership.isMember == true)
     }
 
     /// The app's icon and name, then how many platforms are enabled.
@@ -329,10 +333,9 @@ struct SidebarView: View {
             selection = item
             if item == .search { onSearchSelected() }
         } icon: {
-            Image(systemName: icon)
-                .resizable()
-                .scaledToFit()
-                .foregroundStyle(Theme.accent)
+            // Matches the phone tab bar: monochrome at rest, accent when selected.
+            NavigationIcon(name: icon)
+                .foregroundStyle(selection == item ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.primary))
         }
     }
 
@@ -346,9 +349,6 @@ struct SidebarView: View {
             PlaylistArtwork(playlist: playlist, pixelSize: 64, animated: false)
                 .frame(width: iconSize, height: iconSize)
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .overlay(alignment: .bottomTrailing) {
-                    if aggregateMode.providers.count > 1 { PlatformBadge(provider: provider, size: 12).offset(x: 4, y: 4) }
-                }
         }
         .contextMenu {
             Button("播放") {
@@ -547,10 +547,13 @@ struct AccountDetailsView: View {
 
     var body: some View {
         Group {
-            if let profile = account.profile, aggregate.isBaseEnabled || rankingOnly {
-                ProfileDetailPage(artworkBackdropURL: profile.avatarUrl, usesArtworkBackdrop: true) {
+            if rankingOnly ? account.profile != nil : aggregate.hasLibrary {
+                ProfileDetailPage(artworkBackdropURL: rankingOnly ? account.profile?.avatarUrl : libraryEntries.first?.avatarURL,
+                                  usesArtworkBackdrop: true) {
                     if !rankingOnly {
-                        profileHeader(profile)
+                        libraryHeader
+                            .padding(.horizontal, layout.contentInset)
+                            .padding(.top, Theme.Spacing.component)
                             .accessibilityIdentifier("accountPageHeader")
                     }
                     if rankingOnly, account.provider.supports(.playRanking) {
@@ -562,12 +565,12 @@ struct AccountDetailsView: View {
                     }
                     PlayerClearanceSpacer()
                 }
-                .id(profile.userId)
+                .id(rankingOnly ? account.profile.map { String($0.userId) } : libraryEntries.map(\.provider.rawValue).joined())
                 .accessibilityIdentifier("accountProfileScroll")
             } else {
                 #if os(iOS)
                 ProfileDetailPage(usesArtworkBackdrop: true) {
-                    PlaylistDetailHero(artworkURL: nil, title: String(localized: "账户"),
+                    PlaylistDetailHero(artworkURL: nil, title: String(localized: "音乐库"),
                                            subtitle: String(localized: "登录\(account.provider.name)"), avatarURL: nil,
                                            metadataText: String(localized: "同步我喜欢的音乐、歌单与收藏"),
                                            circularArtwork: true, showsAvatar: false) {
@@ -596,7 +599,7 @@ struct AccountDetailsView: View {
             }
         }
         #if os(macOS)
-        .navigationTitle("账户")
+        .navigationTitle("音乐库")
         #else
         .navigationTitle(rankingOnly ? "播放排行" : "")
         .navigationBarTitleDisplayMode(.inline)
@@ -619,48 +622,32 @@ struct AccountDetailsView: View {
         }
     }
 
-    private func profileHeader(_ profile: UserProfile) -> some View {
-        ProfileDetailHeader(imageURL: profile.avatarUrl, title: profile.nickname, category: "账户") {
-            if let signature = profile.signature, !signature.isEmpty {
-                Text(signature)
-                    .font(Theme.Typography.secondary)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+    private var libraryEntries: [LibraryAccountEntry] { LibraryAccountEntry.enabled }
+
+    /// Every enabled account side by side, in the user's platform order.
+    private var libraryHeader: some View {
+        LibraryAccountHeader(
+            entries: libraryEntries,
+            loginProvider: account.provider,
+            hasCloud: aggregate.hasCloud,
+            onLogin: openLogin,
+            onCloud: { openDestination(.cloud) },
+            onRecents: { openDestination(.recents) },
+            onDownloads: { openDestination(.downloaded) }
+        ) {
+            if aggregate.providers.contains(where: { $0.supports(.collectionAlbums) || $0.supports(.collectionArtists) }) {
+                Button { openDestination(.collections) } label: { Label("我的收藏", systemImage: "star") }
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: Theme.Spacing.small) {
-                    listeningStatistics
-                }
-                VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                    listeningStatistics
-                }
+            if aggregate.providers.contains(where: { $0.supports(.playRanking) }) {
+                Button { openDestination(.playRanking) } label: { Label("播放排行", systemImage: "chart.bar") }
             }
-            .font(Theme.Typography.caption)
-            .foregroundStyle(.secondary)
-            Text("用户 ID \(account.displayUserID)")
-                .font(Theme.Typography.caption)
-                .foregroundStyle(.tertiary)
-                .textSelection(.enabled)
-            if let stats = detail?.profile {
-                Text("\(stats.follows?.formatted() ?? "—") 关注 · \(stats.followeds?.formatted() ?? "—") 粉丝 · \(stats.playlistCount?.formatted() ?? "—") 歌单")
-                    .font(Theme.Typography.caption)
-                    .foregroundStyle(.secondary)
-            }
-            if detailFailed {
-                Button("账户统计加载失败，点此重试") {
-                    Task { await loadDetail() }
-                }
-                .font(Theme.Typography.caption)
-            }
-        } actions: {
-            profileActions
         }
     }
 
     private var profileActions: some View {
         let hasProfile = account.profile != nil
         return PlaylistPrimaryActions(
-            isSaved: false, canSave: hasProfile && account.provider.supports(.cloud),
+            isSaved: false, canSave: hasProfile && aggregate.hasCloud,
             canPlay: !hasProfile || (account.provider.supports(.playRanking) ? !records.isEmpty && !isLoadingRecords : account.likedSongsPlaylist != nil),
             isSaving: false,
             onToggleSaved: { openDestination(.cloud) },
@@ -672,44 +659,23 @@ struct AccountDetailsView: View {
             leadingIcon: "icloud.fill",
             primaryTitle: hasProfile ? (account.provider.supports(.playRanking) ? "播放排行" : "我喜欢的音乐") : "登录",
             primaryIcon: hasProfile ? "play.fill" : "person.crop.circle",
-            showsSaveButton: hasProfile && account.provider.supports(.cloud),
+            showsSaveButton: hasProfile && aggregate.hasCloud,
             saveAccessibilityLabel: String(localized: "云盘"),
             saveAccessibilityIdentifier: "accountCloud"
         ) {
             Menu {
                 Button { openDestination(.recents) } label: {
-                    Label("最近播放", systemImage: "clock.fill")
+                    Label("最近播放", systemImage: "clock")
                 }
                 if hasProfile && (account.provider.supports(.collectionAlbums) || account.provider.supports(.collectionArtists)) {
                     Button { openDestination(.collections) } label: {
                         Label("我的收藏", systemImage: "star")
                     }
                 }
-                if account.provider.supports(.downloads) {
-                    Button { openDestination(.downloaded) } label: { Label("下载", systemImage: "arrow.down.circle.fill") }
-                }
-                if account.isLoggedIn {
-                    Button("退出登录", role: .destructive) {
-                        Task {
-                            do { try await account.logout() }
-                            catch { ToastCenter.shared.show(error.localizedDescription) }
-                        }
-                    }
-                }
+                Button { openDestination(.downloaded) } label: { Label("下载", systemImage: "arrow.down.circle") }
             } label: { PlaylistMoreLabel() }
             .accessibilityLabel("账户选项")
             .accessibilityIdentifier("accountMoreActions")
-        }
-    }
-
-    @ViewBuilder
-    private var listeningStatistics: some View {
-        AggregatePlatformList()
-        if let level = detail?.level {
-            Text("Lv.\(level)")
-        }
-        if let count = detail?.listenSongs {
-            Text("累计听歌 \(count.formatted()) 首")
         }
     }
 
@@ -848,116 +814,6 @@ struct AccountDetailsView: View {
             recordError = "听歌排行加载失败，请重试"
             isLoadingRecords = false
         }
-    }
-}
-
-/// What the account list shows for one account or signed-out platform.
-private struct SidebarIdentity {
-    let provider: MusicProvider
-    let isGuest: Bool
-    let nickname: String
-    let avatarURL: String?
-    let validity: MusicAccountValidity
-    let membership: String?
-    let isMember: Bool
-    var title: String { provider.name }
-
-    static func guest(_ provider: MusicProvider) -> SidebarIdentity {
-        SidebarIdentity(provider: provider, isGuest: true, nickname: "", avatarURL: nil,
-                        validity: .unknown, membership: nil, isMember: false)
-    }
-
-    var accessibilityText: String {
-        if isGuest { return "\(provider.name)，未登录" }
-        return [provider.name, nickname, validity.rawValue, membership].compactMap { $0 }.joined(separator: "，")
-    }
-}
-
-/// The settings account card, laid out horizontally.
-private struct SwitcherCard: View {
-    let identity: SidebarIdentity
-    let isOn: Bool
-
-    private static let avatarSize: CGFloat = 40
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 16, style: .continuous) }
-
-    private var background: MusicAccountCardBackground.Style {
-        isOn ? .flowing(identity.provider) : .muted(identity.provider)
-    }
-
-    var body: some View {
-        HStack(spacing: 10) {
-            avatar
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    PlatformMark(provider: identity.provider, size: 16)
-                    Text(identity.title).font(.system(size: 14, weight: .bold)).lineLimit(1)
-                }
-                HStack(spacing: 5) {
-                    if !identity.isGuest {
-                        // The white rim keeps the dot readable on any platform's color.
-                        AccountValidityBadge(status: identity.validity)
-                            .padding(2)
-                            .background(.white, in: Circle())
-                    }
-                    Text(subtitle).font(.system(size: 12)).opacity(0.95).lineLimit(1)
-                }
-            }
-            Spacer(minLength: 0)
-            MusicAccountCardSwitchMark(isOn: isOn, size: 22)
-        }
-        .shadow(color: .black.opacity(0.12), radius: 4, y: 1)
-        .padding(.horizontal, Theme.Spacing.control)
-        .frame(maxWidth: .infinity, minHeight: 60)
-        .foregroundStyle(.white)
-        .background {
-            GeometryReader { MusicAccountCardBackground(style: background, size: $0.size) }
-        }
-        .clipShape(shape)
-        .overlay { shape.strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
-        .contentShape(shape)
-    }
-
-    private var subtitle: String {
-        if identity.isGuest { return String(localized: "未登录") }
-        return [identity.nickname, identity.membership].compactMap { $0 }.joined(separator: " · ")
-    }
-
-    @ViewBuilder
-    private var avatar: some View {
-        if identity.isGuest {
-            ZStack {
-                Circle().fill(.white.opacity(0.15))
-                Circle().strokeBorder(.white.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-                Image(systemName: "person.fill").font(.system(size: 17)).opacity(0.85)
-            }
-            .frame(width: Self.avatarSize, height: Self.avatarSize)
-        } else {
-            CachedAsyncImage(url: identity.avatarURL.flatMap { $0.isEmpty ? nil : URL(string: $0) }) {
-                ZStack {
-                    Circle().fill(.white.opacity(0.25))
-                    Text(String(identity.nickname.prefix(1))).font(.system(size: 16, weight: .semibold))
-                }
-            }
-            .frame(width: Self.avatarSize, height: Self.avatarSize)
-            .clipShape(Circle())
-            .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1.5))
-        }
-    }
-}
-
-private struct SwitcherCardButtonStyle: ButtonStyle {
-    @State private var isHovered = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(configuration.isPressed ? 0.85 : 1)
-            .scaleEffect(reduceMotion ? 1 : configuration.isPressed ? 0.98 : isHovered ? 1.015 : 1)
-            .animation(AppAnimation.spring, value: isHovered)
-            .animation(AppAnimation.spring, value: configuration.isPressed)
-            .scrollAwareHover { isHovered = $0 }
     }
 }
 

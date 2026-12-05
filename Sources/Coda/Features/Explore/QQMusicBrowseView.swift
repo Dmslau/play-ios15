@@ -78,7 +78,6 @@ struct QQMusicBrowseView: View {
         labels = []
         favoriteCount = nil
         do {
-            let api = QQMusicAPI.shared
             let platform = PlatformMusicAPI.shared
             switch kind {
             case .songRelated(let id):

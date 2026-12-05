@@ -132,8 +132,6 @@ final class AccountStore: ObservableObject {
         likedTrackIDs = []; userPlaylists = []; likedAlbums = []; likedArtists = []
         libraryRefresh.invalidate(); sublistsRefresh.invalidate()
         SidebarResources.resetAccount()
-        PlayerService.shared.activateAccount(scope: offlineScope)
-        DownloadManager.shared.activate(accountScope: offlineScope)
         await bootstrap()
     }
 
@@ -258,6 +256,7 @@ final class AccountStore: ObservableObject {
         libraryRefresh.invalidate()
         sublistsRefresh.invalidate()
         AggregateMode.shared.invalidate()
+        AggregateCollections.shared.invalidate()
         libraryRevision += 1
     }
 
@@ -465,6 +464,8 @@ final class AccountStore: ObservableObject {
                 likedTrackIDs = []
             }
             if provider == .qishui || provider == .qq || provider == .bodian { NowPlayingManager.shared.refreshLikeState() }
+            let covered = userPlaylists.map(PlatformMusicAPI.shared.applyingLikedCover)
+            if covered != userPlaylists { userPlaylists = covered }
             success = true
             sublistsError = nil
             libraryRevision += 1
@@ -486,9 +487,7 @@ final class AccountStore: ObservableObject {
             userPlaylists = []
             likedAlbums = []
             likedArtists = []
-            PlayerService.shared.activateAccount(scope: offlineScope)
         }
-        DownloadManager.shared.activate(accountScope: offlineScope)
     }
 
     private func saveSnapshot() {

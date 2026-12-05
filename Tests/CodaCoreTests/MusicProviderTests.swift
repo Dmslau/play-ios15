@@ -54,9 +54,6 @@ struct MusicProviderTests {
     @Test func capabilitiesPreventUnsupportedMutations() {
         #expect(MusicProvider.qq.supportsFavoriteChanges)
         #expect(MusicProvider.kugou.supportsFavoriteChanges)
-        #expect(!MusicProvider.qq.supportsDownloads)
-        #expect(MusicProvider.kugou.supportsDownloads)
-        #expect(MusicProvider.netease.supportsDownloads)
     }
 
     @Test func qqCredentialValidationRequiresIdentityAndMusicSession() {

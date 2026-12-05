@@ -91,7 +91,7 @@ final class ExploreCatalog: ObservableObject {
     /// Guests browse the platform they chose.
     static var providers: [MusicProvider] {
         let mode = AggregateMode.shared
-        if !mode.providers.isEmpty { return mode.providers }
+        if !mode.browsingProviders.isEmpty { return mode.browsingProviders }
         return AccountStore.shared.hasAuthCookie ? [] : [AccountStore.shared.provider]
     }
 

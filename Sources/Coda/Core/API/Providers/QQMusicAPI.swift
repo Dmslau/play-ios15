@@ -1636,12 +1636,25 @@ final class QQMusicAPI {
     /// The logged-in user's QQ Music profile name and avatar. Web profile calls can
     /// return 1000 or the blank QQ nickname, while the app session sees the music profile.
     func loginProfileHeader() async throws -> (name: String, avatar: String?) {
-        let credential = try collectionCredential()
+        try await loginProfileHeader(credential: collectionCredential(), scoped: false)
+    }
+
+    /// The profile header of any saved login, not only the active session: a QQ
+    /// account added from the QR sheet is read with its own credentials.
+    func loginProfileHeader(credential: QQMusicCollectionCredential) async throws -> (name: String, avatar: String?) {
+        try await loginProfileHeader(credential: credential, scoped: true)
+    }
+
+    private func loginProfileHeader(credential: QQMusicCollectionCredential, scoped: Bool) async throws -> (name: String, avatar: String?) {
         var lastError: Error = ProviderRequestError.decoding("QQ Music profile header")
         for uin in [credential.encryptedID, credential.id] where !uin.isEmpty {
             do {
-                let data = try await collectionOperation("music.UnifiedHomepage.UnifiedHomepageSrv", "GetHomepageHeader",
-                    ["uin": uin, "IsQueryTabDetail": 0], credential: credential)
+                let params: [String: Any] = ["uin": uin, "IsQueryTabDetail": 0]
+                let data = scoped
+                    ? try await collections.call("music.UnifiedHomepage.UnifiedHomepageSrv", "GetHomepageHeader", params,
+                                                 credential: credential) { true }
+                    : try await collectionOperation("music.UnifiedHomepage.UnifiedHomepageSrv", "GetHomepageHeader",
+                                                    params, credential: credential)
                 let base = (data["Info"] as? [String: Any])?["BaseInfo"] as? [String: Any]
                 let name = Self.text(base?["Name"]).trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !name.isEmpty else { continue }

@@ -26,7 +26,6 @@ extension SettingsManager {
         Publishers.MergeMany([
             $alwaysHighestAudioQuality.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
             $audioQuality.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
-            $appearance.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
             $showLyricsTranslation.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
             $lyricsAnnotation.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
             $verbatimLyrics.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
@@ -77,7 +76,7 @@ extension SettingsManager {
             case (Keys.quality, .string(let value)):
                 if let quality = AudioQuality(rawValue: value) { audioQuality = quality }
             case (Keys.appearance, .string):
-                break // Older devices may still sync a manual theme; follow the system here.
+                break // The theme is chosen per device; older devices may still sync one.
             case (Keys.annotation, .string(let value)):
                 if let annotation = LyricsAnnotation(rawValue: value) { lyricsAnnotation = annotation }
             case (Keys.highestQuality, .boolean(let value)): alwaysHighestAudioQuality = value

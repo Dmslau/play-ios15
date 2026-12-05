@@ -28,7 +28,7 @@ final class AggregateSearch: ObservableObject {
     private let canPlay: @MainActor (Track) -> Bool
     private var session: Session?
 
-    init(providers: @escaping @MainActor () -> [MusicProvider] = { AggregateMode.shared.providers },
+    init(providers: @escaping @MainActor () -> [MusicProvider] = { AggregateMode.shared.searchProviders },
          grace: Duration = .milliseconds(2_500),
          canPlay: @escaping @MainActor (Track) -> Bool = AggregateSearch.isPlayable,
          fetch: @escaping Fetch = AggregateSearch.request) {
@@ -99,7 +99,7 @@ final class AggregateSearch: ObservableObject {
     private func makeSession(_ keyword: String, _ providers: [MusicProvider]) -> Session {
         let fetch = fetch, canPlay = canPlay
         func supporting(_ feature: MusicServiceFeature) -> [MusicProvider] { providers.filter { $0.supports(feature) } }
-        // One recording on several albums of one platform is still one song to play.
+        // The same song listed twice on one platform's album is still one song to play.
         let songs = AggregateFeed<Track>(
             providers: supporting(.searchSongs), pageSize: 30, grace: grace, mergesWithinProvider: true,
             identity: SearchIdentity.song, prefers: canPlay) { provider, limit, offset in
@@ -343,7 +343,12 @@ final class AggregateFeed<Item: Identifiable> where Item.ID == Int {
             let (left, right) = (score($0.element), score($1.element))
             return left == right ? $0.offset < $1.offset : left > right
         }).map(\.element) {
-            group.shown = group.candidates.firstIndex { prefers($0.hit.item) } ?? 0
+            // The user's platform order picks the version, not each platform's relevance rank.
+            let byPlatform = group.candidates.indices.sorted {
+                (order(group.candidates[$0].hit.provider), group.candidates[$0].rank)
+                    < (order(group.candidates[$1].hit.provider), group.candidates[$1].rank)
+            }
+            group.shown = byPlatform.first { prefers(group.candidates[$0].hit.item) } ?? byPlatform[0]
             for key in group.candidates[0].identity?.buckets ?? [] { buckets[key, default: []].append(groups.count) }
             groups.append(group)
         }

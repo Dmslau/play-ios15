@@ -114,7 +114,7 @@ private extension Path {
     }
 }
 
-/// The platform's mark on a card, in the card's foreground color.
+/// The platform's mark in the surrounding foreground color.
 struct PlatformMark: View {
     let provider: MusicProvider
     var size: CGFloat = 20
@@ -124,6 +124,22 @@ struct PlatformMark: View {
             .frame(width: size, height: size)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(provider.name)
+    }
+}
+
+/// The platforms offering one merged result.
+struct PlatformMarkRow: View {
+    let providers: [MusicProvider]
+    var size: CGFloat = 14
+
+    var body: some View {
+        if !providers.isEmpty {
+            HStack(spacing: size * 0.25) {
+                ForEach(providers) { PlatformMark(provider: $0, size: size) }
+            }
+            .foregroundStyle(.secondary)
+            .fixedSize()
+        }
     }
 }
 
@@ -137,6 +153,32 @@ struct CoverPlatformMarks: View {
         static let center: CGFloat = 0.1063
         static let disc: CGFloat = 0.1413
         static let glyph: CGFloat = 0.116
+    }
+
+    /// The marks drawn once, for covers Core Animation moves by itself.
+    static func image(of providers: [MusicProvider], side: CGFloat, scale: CGFloat) -> CGImage? {
+        let pixels = Int((side * scale).rounded())
+        guard pixels > 0, !providers.isEmpty,
+              let context = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.translateBy(x: 0, y: CGFloat(pixels))
+        context.scaleBy(x: scale, y: -scale)
+        let inset = side * (Ratio.center - Ratio.disc / 2)
+        let padding = side * (Ratio.disc - Ratio.glyph) / 2
+        let glyph = side * Ratio.glyph, spacing = side * 0.035
+        let width = CGFloat(providers.count) * glyph + CGFloat(providers.count - 1) * spacing
+        let capsule = CGRect(x: inset, y: inset, width: width + padding * 2, height: glyph + padding * 2)
+        context.addPath(Capsule().path(in: capsule).cgPath)
+        context.setFillColor(CGColor(gray: 0, alpha: 0.14))
+        context.fillPath()
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        for (index, provider) in providers.enumerated() {
+            let frame = CGRect(x: inset + padding + CGFloat(index) * (glyph + spacing), y: inset + padding, width: glyph, height: glyph)
+            context.addPath(PlatformGlyph(provider: provider).path(in: frame).cgPath)
+            context.fillPath()
+        }
+        return context.makeImage()
     }
 
     var body: some View {
