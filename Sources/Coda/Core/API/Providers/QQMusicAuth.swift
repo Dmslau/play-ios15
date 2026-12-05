@@ -39,11 +39,11 @@ final class QQMusicAuth: ObservableObject {
         if persistsSession { defaults.removeObject(forKey: legacyVIPKey) }
         if persistsSession, let saved = defaults.dictionary(forKey: cookieKey) as? [String: String], !saved.isEmpty {
             cookies = saved
-            let savedNickname = defaults.string(forKey: nickKey) ?? ""
-            updatePublishedState {
-                self.isLoggedIn = true
-                self.nickname = savedNickname
-            }
+            // Set directly: nothing can observe the object before init returns, and
+            // hopping to the main thread here deadlocks when `shared` is first touched
+            // off the main thread while the main thread waits on the same lazy init.
+            isLoggedIn = true
+            nickname = defaults.string(forKey: nickKey) ?? ""
         }
     }
 

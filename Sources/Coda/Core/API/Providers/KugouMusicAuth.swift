@@ -15,12 +15,17 @@ final class KugouMusicAuth: ObservableObject {
     private let defaults = ProviderCredentialDefaults.shared
     private let key = "beans.kugou.auth.v2"
     private var auth: [String: String] = [:]
+    /// True only while `init` runs: nothing can observe the object yet, and hopping
+    /// to the main thread then deadlocks when `shared` is first touched off the main
+    /// thread while the main thread waits on the same lazy initialization.
+    private var isInitializing = true
 
     private init() {
         if let saved = defaults.dictionary(forKey: key) as? [String: String] {
             auth = saved
             apply(saved)
         }
+        isInitializing = false
     }
 
     var exportedCredentials: [String: String] { auth }
@@ -125,7 +130,7 @@ final class KugouMusicAuth: ObservableObject {
     /// state change main-thread-only. `sync` is intentional here: callers such as
     /// `pollQR` must see the new login state before they build the next request.
     private func updatePublishedState(_ update: @escaping () -> Void) {
-        if Thread.isMainThread {
+        if Thread.isMainThread || isInitializing {
             update()
         } else {
             DispatchQueue.main.sync(execute: update)
