@@ -10,13 +10,19 @@ final class NowPlayingManager {
     private weak var player: PlayerService?
     private var artworkTask: Task<Void, Never>?
     private var playbackStateCancellables: Set<AnyCancellable> = []
+    private var lyricCancellables: Set<AnyCancellable> = []
     private var info: [String: Any] = [:]
+    /// The current track's real album title, and the lyric line standing in
+    /// for it on the lock screen while one is being sung.
+    private var albumTitle = ""
+    private var lyricLine: String?
 
     private init() {}
 
     func attach(to player: PlayerService) {
         self.player = player
         playbackStateCancellables.removeAll()
+        lyricCancellables.removeAll()
         let center = MPRemoteCommandCenter.shared()
 
         center.playCommand.addTarget { [weak player] _ in
@@ -119,6 +125,33 @@ final class NowPlayingManager {
                 }
             }
             .store(in: &playbackStateCancellables)
+
+        // Lock-screen lyrics, the simple form: the album line of the Now
+        // Playing info carries the lyric line currently being sung. The
+        // hops through a fresh task let the published values land first.
+        player.lyricsCursor.$activeIndex
+            .sink { [weak self] _ in Task { @MainActor in self?.refreshLyricLine() } }
+            .store(in: &lyricCancellables)
+        player.$lyrics
+            .sink { [weak self] _ in Task { @MainActor in self?.refreshLyricLine() } }
+            .store(in: &lyricCancellables)
+    }
+
+    /// Points the Now Playing album line at the active lyric line, or back
+    /// at the real album title when no line is active.
+    private func refreshLyricLine() {
+        guard !info.isEmpty else { return }
+        var text: String?
+        if let player, let lyrics = player.lyrics,
+           let index = player.lyricsCursor.activeIndex,
+           lyrics.lines.indices.contains(index) {
+            let line = lyrics.lines[index].text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !line.isEmpty { text = line }
+        }
+        guard text != lyricLine else { return }
+        lyricLine = text
+        info[MPMediaItemPropertyAlbumTitle] = text ?? albumTitle
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
     /// Reflects the current track's hearted state on the like command.
@@ -132,6 +165,8 @@ final class NowPlayingManager {
     }
 
     func updateMetadata(for track: Track, duration: TimeInterval) {
+        albumTitle = track.album.name
+        lyricLine = nil
         info = [
             MPMediaItemPropertyTitle: track.name,
             MPMediaItemPropertyArtist: track.artistNames,
@@ -174,6 +209,8 @@ final class NowPlayingManager {
     func clear() {
         artworkTask?.cancel()
         artworkTask = nil
+        albumTitle = ""
+        lyricLine = nil
         info = [:]
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         MPNowPlayingInfoCenter.default().playbackState = .stopped
