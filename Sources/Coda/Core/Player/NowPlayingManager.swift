@@ -12,8 +12,10 @@ final class NowPlayingManager {
     private var playbackStateCancellables: Set<AnyCancellable> = []
     private var lyricCancellables: Set<AnyCancellable> = []
     private var info: [String: Any] = [:]
-    /// The current track's real album title and artist, and the lyric line
-    /// standing in for them on the lock screen while one is being sung.
+    /// The current track's real title, album title and artist, and the
+    /// lyric line standing in for the title on the lock screen while one
+    /// is being sung.
+    private var songTitle = ""
     private var albumTitle = ""
     private var artistName = ""
     private var lyricLine: String?
@@ -138,9 +140,10 @@ final class NowPlayingManager {
             .store(in: &lyricCancellables)
     }
 
-    /// Points the Now Playing artist and album lines at the active lyric
-    /// line, or back at the real artist and album when no line is active.
-    /// The artist line is the one the lock screen always renders.
+    /// Points the Now Playing title line at the active lyric line, with
+    /// the song and artist moving to the artist line; without an active
+    /// line everything shows the real metadata again. The title line is
+    /// the one the lock screen always renders on top.
     private func refreshLyricLine() {
         guard !info.isEmpty else { return }
         var text: String?
@@ -152,8 +155,14 @@ final class NowPlayingManager {
         }
         guard text != lyricLine else { return }
         lyricLine = text
-        info[MPMediaItemPropertyAlbumTitle] = text ?? albumTitle
-        info[MPMediaItemPropertyArtist] = text ?? artistName
+        if let text {
+            info[MPMediaItemPropertyTitle] = text
+            info[MPMediaItemPropertyArtist] = "\(songTitle) · \(artistName)"
+        } else {
+            info[MPMediaItemPropertyTitle] = songTitle
+            info[MPMediaItemPropertyArtist] = artistName
+        }
+        info[MPMediaItemPropertyAlbumTitle] = albumTitle
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
@@ -168,6 +177,7 @@ final class NowPlayingManager {
     }
 
     func updateMetadata(for track: Track, duration: TimeInterval) {
+        songTitle = track.name
         albumTitle = track.album.name
         artistName = track.artistNames
         lyricLine = nil
@@ -213,6 +223,7 @@ final class NowPlayingManager {
     func clear() {
         artworkTask?.cancel()
         artworkTask = nil
+        songTitle = ""
         albumTitle = ""
         artistName = ""
         lyricLine = nil
