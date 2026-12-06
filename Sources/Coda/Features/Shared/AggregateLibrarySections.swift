@@ -51,7 +51,7 @@ struct PlatformPlaylistsView: View {
     }
 }
 
-/// Every signed-in platform's playlists, one horizontally scrolling row per platform.
+/// Every signed-in platform's playlists, merged into one vertical grid.
 struct AggregateLibrarySections: View {
     @EnvironmentObject private var account: AccountStore
     @ObservedObject private var mode = AggregateMode.shared
@@ -68,11 +68,14 @@ struct AggregateLibrarySections: View {
         if !collections.albums.isEmpty { albumSection }
     }
 
-    /// Every platform's playlists in one shelf, in the user's platform order:
-    /// the library no longer groups playlists by platform.
+    /// Every platform's playlists in one vertical grid, in the user's
+    /// platform order: the library no longer groups playlists by platform.
+    /// Three lists stay out, by request: Qishui's Douyin-favorites list and
+    /// the Bodian and QQ liked-songs lists.
     private var mergedSection: some View {
         let items = mode.providers.flatMap { provider in
             mode.orderedPlaylists(of: provider, likedID: account.likedSongsPlaylist?.id)
+                .filter { !Self.isHiddenInLibrary($0, provider: provider) }
         }
         return Group {
             if items.isEmpty {
@@ -87,16 +90,28 @@ struct AggregateLibrarySections: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 120)
             } else {
-                HomeCoverShelf(items: items, cardWidth: Theme.Layout.cardSize, rows: 1) { playlist in
-                    Button { openDestination(.playlist(playlist.id)) } label: {
-                        PlaylistCoverCard(playlist: playlist,
-                                          subtitle: String(localized: "\(playlist.trackCount) 首歌曲"))
+                CardGrid {
+                    ForEach(items) { playlist in
+                        Button { openDestination(.playlist(playlist.id)) } label: {
+                            PlaylistCoverCard(playlist: playlist,
+                                              subtitle: String(localized: "\(playlist.trackCount) 首歌曲"))
+                        }
+                        .buttonStyle(.interactiveCard)
                     }
-                    .buttonStyle(.interactiveCard)
                 }
+                .padding(.horizontal, insetsHeaders ? Theme.Layout.contentInset : 0)
             }
         }
         .accessibilityElement(children: .contain)
+    }
+
+    /// The lists the user asked to keep out of the merged library.
+    private static func isHiddenInLibrary(_ playlist: PlaylistSummary, provider: MusicProvider) -> Bool {
+        switch provider {
+        case .qishui: return playlist.name.contains("抖音收藏")
+        case .bodian, .qq: return playlist.isLikedSongsList
+        default: return false
+        }
     }
 
     /// The latest saves; the header opens the whole wall.
