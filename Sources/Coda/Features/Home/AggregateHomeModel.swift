@@ -303,9 +303,7 @@ final class AggregateHomeModel: ObservableObject {
         // Continuous recommendations follow the account's taste.
         switch home.isSignedIn ? provider : nil {
         case .qishui:
-            mixes.append(.init(id: "scene:\(home.id)", provider: provider, artwork: .mix(variant: 1),
-                               headline: String(localized: "汽水推荐"), caption: String(localized: "连续推荐"),
-                               detail: String(localized: "根据你的口味，一首接一首"), action: .qishuiScene))
+            break  // The featured row carries no Qishui recommendation card.
         case .qq:
             mixes.append(.init(id: "fm:\(home.id)", provider: provider, artwork: .mix(variant: 1),
                                headline: String(localized: "猜你喜欢"), caption: String(localized: "连续推荐"),
