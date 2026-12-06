@@ -12,9 +12,10 @@ final class NowPlayingManager {
     private var playbackStateCancellables: Set<AnyCancellable> = []
     private var lyricCancellables: Set<AnyCancellable> = []
     private var info: [String: Any] = [:]
-    /// The current track's real album title, and the lyric line standing in
-    /// for it on the lock screen while one is being sung.
+    /// The current track's real album title and artist, and the lyric line
+    /// standing in for them on the lock screen while one is being sung.
     private var albumTitle = ""
+    private var artistName = ""
     private var lyricLine: String?
 
     private init() {}
@@ -137,8 +138,9 @@ final class NowPlayingManager {
             .store(in: &lyricCancellables)
     }
 
-    /// Points the Now Playing album line at the active lyric line, or back
-    /// at the real album title when no line is active.
+    /// Points the Now Playing artist and album lines at the active lyric
+    /// line, or back at the real artist and album when no line is active.
+    /// The artist line is the one the lock screen always renders.
     private func refreshLyricLine() {
         guard !info.isEmpty else { return }
         var text: String?
@@ -151,6 +153,7 @@ final class NowPlayingManager {
         guard text != lyricLine else { return }
         lyricLine = text
         info[MPMediaItemPropertyAlbumTitle] = text ?? albumTitle
+        info[MPMediaItemPropertyArtist] = text ?? artistName
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
@@ -166,6 +169,7 @@ final class NowPlayingManager {
 
     func updateMetadata(for track: Track, duration: TimeInterval) {
         albumTitle = track.album.name
+        artistName = track.artistNames
         lyricLine = nil
         info = [
             MPMediaItemPropertyTitle: track.name,
@@ -210,6 +214,7 @@ final class NowPlayingManager {
         artworkTask?.cancel()
         artworkTask = nil
         albumTitle = ""
+        artistName = ""
         lyricLine = nil
         info = [:]
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
