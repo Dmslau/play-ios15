@@ -30,16 +30,14 @@ struct ListeningModeCard: View {
 
         Button(action: action) {
             ZStack(alignment: .bottomLeading) {
-                ListeningModeBackdrop.image(of: mode)
-                    .resizable()
-                    .interpolation(.high)
+                Rectangle()
+                    .fill(.white)
                     .frame(width: side, height: side)
                 icon
                     .renderingMode(.template)
                     .resizable()
                     .scaledToFit()
                     .frame(width: 34 * scale, height: 34 * scale)
-                    .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
                     .padding(11 * scale)
                     .frame(width: side, height: side, alignment: .topLeading)
                     .accessibilityHidden(true)
@@ -48,12 +46,11 @@ struct ListeningModeCard: View {
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
                     .multilineTextAlignment(.leading)
-                    .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
                     .padding(.horizontal, 12 * scale)
                     .padding(.bottom, 11 * scale)
             }
             .overlay(alignment: .topTrailing) { indicator.padding(13 * scale) }
-            .foregroundStyle(.white)
+            .foregroundStyle(.red)
             .frame(width: side, height: side)
             .clipShape(shape)
             .overlay {
@@ -61,7 +58,7 @@ struct ListeningModeCard: View {
                 // Inset, so the ring also reads against a light page.
                 if isCurrent {
                     RoundedRectangle(cornerRadius: Self.cornerRadius - 3, style: .continuous)
-                        .strokeBorder(.white.opacity(0.9), lineWidth: 1.5)
+                        .strokeBorder(.red.opacity(0.9), lineWidth: 1.5)
                         .padding(3)
                 }
             }
@@ -87,12 +84,12 @@ struct ListeningModeCard: View {
         case .idle:
             EmptyView()
         case .loading:
-            ProgressView().controlSize(.small).tint(.white)
+            ProgressView().controlSize(.small).tint(.red)
                 #if os(macOS)
                 .colorScheme(.dark)
                 #endif
         case .current(let isPlaying):
-            PlayingIndicator(animating: isPlaying, color: .white)
+            PlayingIndicator(animating: isPlaying, color: .red)
         }
     }
 }
