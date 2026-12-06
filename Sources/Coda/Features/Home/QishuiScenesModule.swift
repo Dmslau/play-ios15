@@ -74,7 +74,11 @@ private struct QishuiSceneShelf: View {
             LazyHStack(alignment: .top, spacing: Self.spacing) {
                 ForEach(0..<visibleCount, id: \.self) { column in
                     VStack(spacing: Self.spacing) {
-                        ForEach(scenes.dropFirst(column * Self.rows).prefix(Self.rows)) { scene in card(scene) }
+                        ForEach(0..<Self.rows, id: \.self) { row in
+                            if let scene = sceneAt(row: row, column: column, columns: columns) {
+                                card(scene)
+                            }
+                        }
                     }
                 }
             }
@@ -102,6 +106,13 @@ private struct QishuiSceneShelf: View {
             .padding(.horizontal, Theme.Layout.contentInset)
         }
         .compatScrollClipDisabled()
+    }
+
+    /// The shelf fills each column top-to-bottom; indexing across the rows
+    /// first keeps the on-screen reading order the same as the list order.
+    private func sceneAt(row: Int, column: Int, columns: Int) -> QishuiListeningScene? {
+        let index = row * columns + column
+        return scenes.indices.contains(index) ? scenes[index] : nil
     }
 
     private func card(_ scene: QishuiListeningScene) -> some View {
