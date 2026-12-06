@@ -64,8 +64,39 @@ struct AggregateLibrarySections: View {
     @State private var newPlaylistName = ""
 
     var body: some View {
-        ForEach(mode.providers) { provider in platformSection(provider) }
+        mergedSection
         if !collections.albums.isEmpty { albumSection }
+    }
+
+    /// Every platform's playlists in one shelf, in the user's platform order:
+    /// the library no longer groups playlists by platform.
+    private var mergedSection: some View {
+        let items = mode.providers.flatMap { provider in
+            mode.orderedPlaylists(of: provider, likedID: account.likedSongsPlaylist?.id)
+        }
+        return Group {
+            if items.isEmpty {
+                Group {
+                    if !mode.loadingProviders.isEmpty {
+                        ProgressView()
+                    } else {
+                        Text("暂无歌单")
+                    }
+                }
+                .font(Theme.Typography.secondary)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, minHeight: 120)
+            } else {
+                HomeCoverShelf(items: items, cardWidth: Theme.Layout.cardSize, rows: 1) { playlist in
+                    Button { openDestination(.playlist(playlist.id)) } label: {
+                        PlaylistCoverCard(playlist: playlist,
+                                          subtitle: String(localized: "\(playlist.trackCount) 首歌曲"))
+                    }
+                    .buttonStyle(.interactiveCard)
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
     }
 
     /// The latest saves; the header opens the whole wall.
