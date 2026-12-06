@@ -117,29 +117,44 @@ extension QishuiMusicAPI {
         guard let blocks = body["feed_mode_block"] as? [[String: Any]] else {
             throw QishuiError.invalidResponse
         }
-        var seen = Set(QishuiListeningScene.preferences.map(\.id))
-        let scenes = blocks.flatMap { $0["feed_mode"] as? [[String: Any]] ?? [] }.compactMap { entry -> QishuiListeningScene? in
+        let seen = Set(QishuiListeningScene.preferences.map(\.id))
+        var parsed: [QishuiListeningScene] = []
+        for entry in blocks.flatMap({ $0["feed_mode"] as? [[String: Any]] ?? [] }) {
             let entity = entry["entity"] as? [String: Any]
             let scene = entity?["feed_scene_mode"] as? [String: Any]
             let mode = Self.string(scene?["sub_queue_type"])
             let title = Self.string(entry["text"])
             guard let id = Int(Self.string(scene?["scene_mode_id"])), id >= 0,
-                  !mode.isEmpty, !title.isEmpty, seen.insert(mode).inserted else { return nil }
-            return .init(title: title, mode: mode, sceneID: id)
+                  !mode.isEmpty, !title.isEmpty, !seen.contains(mode) else { continue }
+            let candidate = QishuiListeningScene(title: title, mode: mode, sceneID: id)
+            if let index = parsed.firstIndex(where: { $0.mode == mode }) {
+                // Immersion speed variants share one mode; keep the 0.8 one.
+                if !parsed[index].title.contains("0.8"), title.contains("0.8") {
+                    parsed[index] = candidate
+                }
+            } else {
+                parsed.append(candidate)
+            }
         }
+        let scenes = parsed
         // Only the modes the user keeps, in their order. Server queue types
         // arrive as "scene_mode_<name>"; the immersion mode's queue type is
         // not known ahead of time, so it is matched by its title instead.
         let order = ["default", "breakup", "familiar", "emo", "dj", "douyin_roam"]
+        let all = QishuiListeningScene.preferences + scenes
+        let hasImmersion08 = all.contains { $0.title.contains("沉浸") && $0.title.contains("0.8") }
         func rank(of scene: QishuiListeningScene) -> Int? {
             let key = scene.mode.hasPrefix("scene_mode_")
                 ? String(scene.mode.dropFirst("scene_mode_".count)) : scene.mode
             if let index = order.firstIndex(of: key) { return index }
-            if scene.title.contains("沉浸") { return 6 }
+            if scene.title.contains("沉浸") {
+                // Several immersion speeds arrive; only the 0.8 one is kept.
+                return (!hasImmersion08 || scene.title.contains("0.8")) ? 6 : nil
+            }
             if key == "heal" { return 7 }
             return nil
         }
-        return (QishuiListeningScene.preferences + scenes)
+        return all
             .compactMap { scene in rank(of: scene).map { (rank: $0, scene: scene) } }
             .sorted { $0.rank < $1.rank }
             .map { $0.scene }
