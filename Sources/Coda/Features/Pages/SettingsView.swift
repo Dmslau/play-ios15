@@ -44,134 +44,125 @@ struct SettingsView: View {
 
     private var settingsForm: some View {
         Form {
-            Group {
-                MusicAccountsSection(presentation: accountsPresentation)
-                #if os(macOS)
-
-                AutoMixSettingsSection()
-                #endif
-
-                CustomSourcesSection(presentation: customSourcesPresentation)
-
-                #if os(iOS)
-                Section("自定义音源自动更新") {
-                    // 每天第一次打开 App 时自动更新；用户也可手动点击立即更新
-                    Button {
-                        Task {
-                            await CustomSourceStore.shared.updateNow()
-                        }
-                    } label: {
-                        VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                            Text("立即更新音源")
-                            Text("从所有已订阅的固定链接重新拉取最新脚本")
-                                .font(Theme.Typography.caption)
-                                .foregroundStyle(.secondary)
-                        }
+            MusicAccountsSection(presentation: accountsPresentation)
+            #if os(macOS)
+            AutoMixSettingsSection()
+            #endif
+            CustomSourcesSection(presentation: customSourcesPresentation)
+            #if os(iOS)
+            Section("自定义音源自动更新") {
+                Button {
+                    Task {
+                        await CustomSourceStore.shared.updateNow()
                     }
-                    .accessibilityLabel("立即更新音源")
-
-                    if let last = CustomSourceStore.shared.lastUpdateDate {
-                        let formatter = DateFormatter()
-                        formatter.dateStyle = .medium
-                        formatter.timeStyle = .short
-                        HStack {
-                            Text("上次更新")
-                            Spacer()
-                            Text(formatter.string(from: last))
-                                .font(Theme.Typography.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                } label: {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                        Text("立即更新音源")
+                        Text("从所有已订阅的固定链接重新拉取最新脚本")
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
-                #endif
+                .accessibilityLabel("立即更新音源")
 
-                #if os(iOS)
-                PresetSourceLinksSection()
-                #endif
-
-                #if os(iOS)
-                Section("杂项") {
-                    Picker("主题", selection: $settings.appearance) {
-                        ForEach(AppAppearance.allCases) { appearance in
-                            Text(appearance.displayName).tag(appearance)
-                        }
+                if let last = CustomSourceStore.shared.lastUpdateDate {
+                    let formatter = DateFormatter()
+                    formatter.dateStyle = .medium
+                    formatter.timeStyle = .short
+                    HStack {
+                        Text("上次更新")
+                        Spacer()
+                        Text(formatter.string(from: last))
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(.secondary)
                     }
-                    Toggle(isOn: $settings.keepNowPlayingAwake) {
-                        VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                            Text("播放页常亮")
-                            Text("停留在播放页时屏幕不会自动锁定")
-                                .font(Theme.Typography.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .accessibilityLabel("播放页常亮")
-                    .accessibilityHint("停留在播放页时屏幕不会自动锁定")
-                    Toggle(isOn: $settings.mixWithOtherApps) {
-                        VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                            Text("允许与其他应用同时播放")
-                            Text("锁屏、控制中心与车载将不显示播放的歌曲")
-                                .font(Theme.Typography.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .accessibilityLabel("允许与其他应用同时播放")
-                    .accessibilityHint("锁屏、控制中心与车载将不显示播放的歌曲")
-                    if UIDevice.current.userInterfaceIdiom == .phone {
-                        Toggle(isOn: $settings.shakeToRotate) {
-                            VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                                Text("摇一摇切换横竖屏")
-                                Text("开启系统竖排方向锁定时也可切换")
-                                    .font(Theme.Typography.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .accessibilityLabel("摇一摇切换横竖屏")
-                        .accessibilityHint("开启系统竖排方向锁定时也可切换")
-                    }
-                }
-                #endif
-
-                #if os(macOS)
-                Section("外观") {
-                    Picker("主题", selection: $settings.appearance) {
-                        ForEach(AppAppearance.allCases) { appearance in
-                            Text(appearance.displayName).tag(appearance)
-                        }
-                    }
-                    Toggle("桌面歌词", isOn: $settings.showDesktopLyrics)
-                    if settings.showDesktopLyrics {
-                        Toggle("桌面歌词水平居中", isOn: $settings.desktopLyricsCentered)
-                    }
-                    Text("在屏幕上悬浮显示当前歌词，可拖动调整位置")
-                        .font(Theme.Typography.caption)
-                        .foregroundStyle(.secondary)
-                }
-                #endif
-
-                // On iPhone the sheet's openDestination closes settings first.
-                StorageSpaceSections(model: storageModel, pendingDeletion: $pendingStorageDeletion,
-                                     automaticLimitMB: automaticCacheLimitMB) {
-                    openDestination(.downloaded)
-                }
-
-                #if os(macOS)
-                Section("通用") {
-                    NavigationLink(value: Destination.shortcuts) {
-                        Label("快捷键", systemImage: "keyboard")
-                    }
-                    .pageFormNavigationRow()
-                }
-                #endif
-
-                if account.provider == .netease { SyncSettingsSection() }
-
-                if usesMainColumn {
-                    AboutSections(licensesRoute: Destination.openSourceLicenses, showsDisclaimer: $showsDisclaimer)
-                } else {
-                    AboutSections(licensesRoute: SettingsPage.licenses, showsDisclaimer: $showsDisclaimer)
                 }
             }
-            .pageFormRows()
+            #endif
+            #if os(iOS)
+            PresetSourceLinksSection()
+            #endif
+            #if os(iOS)
+            Section("杂项") {
+                Picker("主题", selection: $settings.appearance) {
+                    ForEach(AppAppearance.allCases) { appearance in
+                        Text(appearance.displayName).tag(appearance)
+                    }
+                }
+                Toggle(isOn: $settings.keepNowPlayingAwake) {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                        Text("播放页常亮")
+                        Text("停留在播放页时屏幕不会自动锁定")
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityLabel("播放页常亮")
+                .accessibilityHint("停留在播放页时屏幕不会自动锁定")
+                Toggle(isOn: $settings.mixWithOtherApps) {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                        Text("允许与其他应用同时播放")
+                        Text("锁屏、控制中心与车载将不显示播放的歌曲")
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityLabel("允许与其他应用同时播放")
+                .accessibilityHint("锁屏、控制中心与车载将不显示播放的歌曲")
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    Toggle(isOn: $settings.shakeToRotate) {
+                        VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                            Text("摇一摇切换横竖屏")
+                            Text("开启系统竖排方向锁定时也可切换")
+                                .font(Theme.Typography.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityLabel("摇一摇切换横竖屏")
+                    .accessibilityHint("开启系统竖排方向锁定时也可切换")
+                }
+            }
+            #endif
+            #if os(macOS)
+            Section("外观") {
+                Picker("主题", selection: $settings.appearance) {
+                    ForEach(AppAppearance.allCases) { appearance in
+                        Text(appearance.displayName).tag(appearance)
+                    }
+                }
+                Toggle("桌面歌词", isOn: $settings.showDesktopLyrics)
+                if settings.showDesktopLyrics {
+                    Toggle("桌面歌词水平居中", isOn: $settings.desktopLyricsCentered)
+                }
+                Text("在屏幕上悬浮显示当前歌词，可拖动调整位置")
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(.secondary)
+            }
+            #endif
+
+            StorageSpaceSections(model: storageModel, pendingDeletion: $pendingStorageDeletion,
+                                 automaticLimitMB: automaticCacheLimitMB) {
+                openDestination(.downloaded)
+            }
+
+            #if os(macOS)
+            Section("通用") {
+                NavigationLink(value: Destination.shortcuts) {
+                    Label("快捷键", systemImage: "keyboard")
+                }
+                .pageFormNavigationRow()
+            }
+            #endif
+
+            if account.provider == .netease { SyncSettingsSection() }
+
+            if usesMainColumn {
+                AboutSections(licensesRoute: Destination.openSourceLicenses, showsDisclaimer: $showsDisclaimer)
+            } else {
+                AboutSections(licensesRoute: SettingsPage.licenses, showsDisclaimer: $showsDisclaimer)
+            }
+        }
+        .pageFormRows()
         }
         .pageFormStyle()
         .nativeTabBarScrolling()
