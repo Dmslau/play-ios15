@@ -164,7 +164,7 @@ final class CustomSourceStore: ObservableObject {
             guard let self else { return }
             while !Task.isCancelled {
                 let next = Self.nextDailyFireTime(hour: hour, minute: minute)
-                try? await Task.sleep(for: next.timeIntervalSinceNow)
+                try? await Task.sleep(for: .seconds(next.timeIntervalSinceNow))
                 await self.updateAllSubscriptions()
             }
         }

@@ -68,7 +68,8 @@ struct SettingsView: View {
                     }
                     .accessibilityLabel("每日从订阅链接更新音源")
 
-                    ForEach(CustomSourceStore.presetSubscriptionURLs, id: \.self) { url in
+                    ForEach(0..<CustomSourceStore.presetSubscriptionURLs.count, id: \.self) { index in
+                        let url = CustomSourceStore.presetSubscriptionURLs[index]
                         let displayName = url.lastPathComponent
                         Toggle(isOn: Binding(
                             get: { CustomSourceStore.shared.isPresetSubscribed(url) },
