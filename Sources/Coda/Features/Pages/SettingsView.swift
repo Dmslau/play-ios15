@@ -195,29 +195,40 @@ struct SettingsView: View {
 
 }
 
-/// 独立的预置订阅链接列表视图，避免 SwiftUI 在 Section 内把 ForEach 误解析为 TableColumn
+/// 独立的预置订阅链接列表视图，手动展开 10 个链接以避免 SwiftUI ForEach 被误解析为 TableColumn
 private struct PresetSourceLinksSection: View {
     var body: some View {
         Section("订阅的固定音源链接") {
-            let presetURLs = CustomSourceStore.presetSubscriptionURLs
-            ForEach(Array(presetURLs), id: \.self) { url in
-                let displayName = URL(string: url)?.lastPathComponent ?? url
-                Toggle(isOn: Binding(
-                    get: { CustomSourceStore.shared.isPresetSubscribed(url) },
-                    set: { newValue in
-                        CustomSourceStore.shared.togglePresetSubscription(url)
-                    }
-                )) {
-                    VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                        Text(displayName)
-                        Text(url)
-                            .font(Theme.Typography.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-                .accessibilityLabel(displayName)
+            _presetLinkRow(url: CustomSourceStore.presetSubscriptionURLs[0])
+            _presetLinkRow(url: CustomSourceStore.presetSubscriptionURLs[1])
+            _presetLinkRow(url: CustomSourceStore.presetSubscriptionURLs[2])
+            _presetLinkRow(url: CustomSourceStore.presetSubscriptionURLs[3])
+            _presetLinkRow(url: CustomSourceStore.presetSubscriptionURLs[4])
+            _presetLinkRow(url: CustomSourceStore.presetSubscriptionURLs[5])
+            _presetLinkRow(url: CustomSourceStore.presetSubscriptionURLs[6])
+            _presetLinkRow(url: CustomSourceStore.presetSubscriptionURLs[7])
+            _presetLinkRow(url: CustomSourceStore.presetSubscriptionURLs[8])
+            _presetLinkRow(url: CustomSourceStore.presetSubscriptionURLs[9])
+        }
+    }
+
+    @ViewBuilder
+    private func _presetLinkRow(url: String) -> some View {
+        let displayName = URL(string: url)?.lastPathComponent ?? url
+        Toggle(isOn: Binding(
+            get: { CustomSourceStore.shared.isPresetSubscribed(url) },
+            set: { newValue in
+                CustomSourceStore.shared.togglePresetSubscription(url)
+            }
+        )) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                Text(displayName)
+                Text(url)
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
         }
+        .accessibilityLabel(displayName)
     }
 }
