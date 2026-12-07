@@ -1586,7 +1586,7 @@ final class PlayerService: ObservableObject {
             streamCache = writer
             engine.httpDataSink = writer.map { writer in { chunk in writer.receive(chunk) } }
         }
-        engine.sampleSink = AudioSpectrum.shared.makeStreamingSink()
+        engine.sampleSink = nil
         engine.onStateChanged = { [weak self] in
             guard let self, generation == self.resolveGeneration, installationID == self.engineInstallationID else { return }
             self.isBuffering = self.engine.state == .loading
