@@ -15,6 +15,7 @@ final class DownloadAppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         ShakeOrientationController.shared.activate()
+        CustomSourceStore.shared.checkAndUpdateOnLaunch()
         return true
     }
 

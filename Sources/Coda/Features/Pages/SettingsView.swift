@@ -55,18 +55,33 @@ struct SettingsView: View {
 
                 #if os(iOS)
                 Section("自定义音源自动更新") {
-                    Toggle(isOn: Binding(
-                        get: { CustomSourceStore.shared.autoUpdateEnabled },
-                        set: { CustomSourceStore.shared.autoUpdateEnabled = $0 }
-                    )) {
+                    // 每天第一次打开 App 时自动更新；用户也可手动点击立即更新
+                    Button {
+                        Task {
+                            await CustomSourceStore.shared.updateNow()
+                        }
+                    } label: {
                         VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                            Text("每日从订阅链接更新音源")
-                            Text("每天凌晨 1 点从固定订阅链接重新拉取脚本")
+                            Text("立即更新音源")
+                            Text("从所有已订阅的固定链接重新拉取最新脚本")
                                 .font(Theme.Typography.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    .accessibilityLabel("每日从订阅链接更新音源")
+                    .accessibilityLabel("立即更新音源")
+
+                    if let last = CustomSourceStore.shared.lastUpdateDate {
+                        let formatter = DateFormatter()
+                        formatter.dateStyle = .medium
+                        formatter.timeStyle = .short
+                        HStack {
+                            Text("上次更新")
+                            Spacer()
+                            Text(formatter.string(from: last))
+                                .font(Theme.Typography.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
 
                     ForEach(0..<CustomSourceStore.presetSubscriptionURLs.count, id: \.self) { index in
                         let url = CustomSourceStore.presetSubscriptionURLs[index]
@@ -86,7 +101,6 @@ struct SettingsView: View {
                             }
                         }
                         .accessibilityLabel(displayName)
-                        .disabled(!CustomSourceStore.shared.autoUpdateEnabled)
                     }
                 }
                 #endif

@@ -102,11 +102,14 @@ final class CustomSourceStore: ObservableObject {
         "https://cdn.jsdelivr.net/gh/Dmslau/music-source-list@main/source_10.js",
     ]
 
-    /// Whether daily auto-update from each source's `sourceURL` is enabled.
-    @Published var autoUpdateEnabled: Bool = false {
+    /// Last date the auto-update ran; stored so we can update once per day on launch.
+    @Published var lastUpdateDate: Date? {
         didSet {
-            UserDefaults.standard.set(autoUpdateEnabled, forKey: "CodaCustomSourceAutoUpdate")
-            if autoUpdateEnabled { startDailyUpdate() } else { updateTask?.cancel() }
+            if let d = lastUpdateDate {
+                UserDefaults.standard.set(d, forKey: "CodaCustomSourceLastUpdateDate")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "CodaCustomSourceLastUpdateDate")
+            }
         }
     }
 
@@ -117,15 +120,30 @@ final class CustomSourceStore: ObservableObject {
         }
     }
 
-    private var updateTask: Task<Void, Never>?
-
-    /// Call once at app launch to restore the persisted setting and start the timer.
-    func restoreAutoUpdateSetting() {
-        autoUpdateEnabled = UserDefaults.standard.bool(forKey: "CodaCustomSourceAutoUpdate")
-        if let saved = UserDefaults.standard.stringArray(forKey: "CodaCustomSourceSubscribedPresetURLs") {
-            subscribedPresetURLs = saved
+    /// Call once at app launch: if more than 24 hours have passed since the last
+    /// update, re-fetch all subscribed preset URLs and enabled sources.
+    func checkAndUpdateOnLaunch() {
+        restoreSubscribedPresetURLs()
+        let calendar = Calendar.current
+        let shouldUpdate: Bool
+        if let last = lastUpdateDate, let nextDay = calendar.date(byAdding: .day, value: 1, to: last) {
+            shouldUpdate = Date() >= nextDay
+        } else {
+            shouldUpdate = true // never updated before
         }
-        if autoUpdateEnabled { startDailyUpdate() }
+        if shouldUpdate {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await self.updateAllSubscriptions()
+                self.lastUpdateDate = Date()
+            }
+        }
+    }
+
+    /// Manually trigger an immediate update of all subscribed sources.
+    func updateNow() async {
+        await updateAllSubscriptions()
+        lastUpdateDate = Date()
     }
 
     /// Toggle subscription to a preset URL. When enabled, also imports the script
@@ -154,34 +172,11 @@ final class CustomSourceStore: ObservableObject {
         subscribedPresetURLs.contains(url)
     }
 
-    // MARK: - Auto-update from subscription URL
-
-    /// Start a daily timer that re-fetches every enabled source from its own `sourceURL`
-    /// and every subscribed preset subscription URL.
-    private func startDailyUpdate(hour: Int = 1, minute: Int = 0) {
-        updateTask?.cancel()
-        updateTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            while !Task.isCancelled {
-                let next = Self.nextDailyFireTime(hour: hour, minute: minute)
-                try? await Task.sleep(for: .seconds(next.timeIntervalSinceNow))
-                await self.updateAllSubscriptions()
-            }
+    /// Restore the persisted list of subscribed preset URLs.
+    private func restoreSubscribedPresetURLs() {
+        if let saved = UserDefaults.standard.stringArray(forKey: "CodaCustomSourceSubscribedPresetURLs") {
+            subscribedPresetURLs = saved
         }
-    }
-
-    /// Next occurrence of the given daily time.
-    private static func nextDailyFireTime(hour: Int, minute: Int) -> Date {
-        let now = Date()
-        var cal = Calendar.current
-        cal.timeZone = .current
-        var comps = cal.dateComponents([.year, .month, .day], from: now)
-        comps.hour = hour
-        comps.minute = minute
-        comps.second = 0
-        var fire = cal.date(from: comps) ?? now
-        if fire <= now { fire = cal.date(byAdding: .day, value: 1, to: fire)! }
-        return fire
     }
 
     /// Re-fetch every enabled source that has a `sourceURL`, replacing the script
