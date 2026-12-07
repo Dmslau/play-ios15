@@ -54,6 +54,43 @@ struct SettingsView: View {
                 CustomSourcesSection(presentation: customSourcesPresentation)
 
                 #if os(iOS)
+                Section("自定义音源自动更新") {
+                    Toggle(isOn: Binding(
+                        get: { CustomSourceStore.shared.autoUpdateEnabled },
+                        set: { CustomSourceStore.shared.autoUpdateEnabled = $0 }
+                    )) {
+                        VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                            Text("每日从订阅链接更新音源")
+                            Text("每天凌晨 1 点从固定订阅链接重新拉取脚本")
+                                .font(Theme.Typography.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityLabel("每日从订阅链接更新音源")
+
+                    ForEach(CustomSourceStore.presetSubscriptionURLs, id: \.self) { url in
+                        let displayName = url.lastPathComponent
+                        Toggle(isOn: Binding(
+                            get: { CustomSourceStore.shared.isPresetSubscribed(url) },
+                            set: { newValue in
+                                CustomSourceStore.shared.togglePresetSubscription(url)
+                            }
+                        )) {
+                            VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                                Text(displayName)
+                                Text(url)
+                                    .font(Theme.Typography.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .accessibilityLabel(displayName)
+                        .disabled(!CustomSourceStore.shared.autoUpdateEnabled)
+                    }
+                }
+                #endif
+
+                #if os(iOS)
                 Section("杂项") {
                     Picker("主题", selection: $settings.appearance) {
                         ForEach(AppAppearance.allCases) { appearance in

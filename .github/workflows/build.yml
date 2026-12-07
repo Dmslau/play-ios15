@@ -1,0 +1,62 @@
+name: github-编译
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  RELEASE_TAG: build-${{ github.run_number }}
+  APP_NAME: Coda
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Check Xcode
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Build unsigned iOS IPA
+        run: |
+          xcodebuild -workspace ios/CodaIOS.xcworkspace -scheme CodaIOS \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/ios-dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build
+          APP="$RUNNER_TEMP/ios-dd/Build/Products/Release-iphoneos/CodaIOS.app"
+          mkdir -p "$RUNNER_TEMP/payload/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/payload/Payload/"
+          (cd "$RUNNER_TEMP/payload" && zip -qry "${GITHUB_WORKSPACE}/${APP_NAME}-unsigned.ipa" Payload)
+          ls -la "${GITHUB_WORKSPACE}/${APP_NAME}-unsigned.ipa"
+
+      - name: Verify final file
+        run: test -f "${GITHUB_WORKSPACE}/${APP_NAME}-unsigned.ipa"
+
+      - name: Publish GitHub Release
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: ${{ env.RELEASE_TAG }}
+          files: ${{ env.APP_NAME }}-unsigned.ipa
+
+      - name: Bark notification
+        if: always()
+        env:
+          BARK_KEY: ${{ secrets.BARK_KEY }}
+          JOB_STATUS: ${{ job.status }}
+          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$BARK_KEY" ]; then echo 'BARK_KEY is not configured'; exit 1; fi
+          curl --fail-with-body --retry 3 --get \
+            --data-urlencode "title=GitHub Actions ${JOB_STATUS}" \
+            --data-urlencode "body=${GITHUB_REPOSITORY} run #${GITHUB_RUN_NUMBER}: ${RUN_URL}" \
+            "https://api.day.app/${BARK_KEY}"

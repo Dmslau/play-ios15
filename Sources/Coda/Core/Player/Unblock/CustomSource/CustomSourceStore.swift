@@ -79,10 +79,148 @@ final class CustomSourceStore: ObservableObject {
            let stored = try? JSONDecoder().decode([CustomSource].self, from: data) {
             sources = stored
         }
+        restoreAutoUpdateSetting()
     }
 
     var enabledSources: [CustomSource] { sources.filter(\.isEnabled) }
     var hasEnabledSources: Bool { sources.contains(where: \.isEnabled) }
+
+    // MARK: - Preset subscription URLs (music-source-list)
+
+    /// 10 fixed subscription URLs from https://github.com/Dmslau/music-source-list
+    /// Link addresses are permanent; content updates daily at 01:00 Beijing time.
+    static let presetSubscriptionURLs: [String] = [
+        "https://cdn.jsdelivr.net/gh/Dmslau/music-source-list@main/source_01.js",
+        "https://cdn.jsdelivr.net/gh/Dmslau/music-source-list@main/source_02.js",
+        "https://cdn.jsdelivr.net/gh/Dmslau/music-source-list@main/source_03.js",
+        "https://cdn.jsdelivr.net/gh/Dmslau/music-source-list@main/source_04.js",
+        "https://cdn.jsdelivr.net/gh/Dmslau/music-source-list@main/source_05.js",
+        "https://cdn.jsdelivr.net/gh/Dmslau/music-source-list@main/source_06.js",
+        "https://cdn.jsdelivr.net/gh/Dmslau/music-source-list@main/source_07.js",
+        "https://cdn.jsdelivr.net/gh/Dmslau/music-source-list@main/source_08.js",
+        "https://cdn.jsdelivr.net/gh/Dmslau/music-source-list@main/source_09.js",
+        "https://cdn.jsdelivr.net/gh/Dmslau/music-source-list@main/source_10.js",
+    ]
+
+    /// Whether daily auto-update from each source's `sourceURL` is enabled.
+    @Published var autoUpdateEnabled: Bool = false {
+        didSet {
+            UserDefaults.standard.set(autoUpdateEnabled, forKey: "CodaCustomSourceAutoUpdate")
+            if autoUpdateEnabled { startDailyUpdate() } else { updateTask?.cancel() }
+        }
+    }
+
+    /// Which preset subscription URLs the user has subscribed to.
+    @Published var subscribedPresetURLs: [String] = [] {
+        didSet {
+            UserDefaults.standard.set(subscribedPresetURLs, forKey: "CodaCustomSourceSubscribedPresetURLs")
+        }
+    }
+
+    private var updateTask: Task<Void, Never>?
+
+    /// Call once at app launch to restore the persisted setting and start the timer.
+    func restoreAutoUpdateSetting() {
+        autoUpdateEnabled = UserDefaults.standard.bool(forKey: "CodaCustomSourceAutoUpdate")
+        if let saved = UserDefaults.standard.stringArray(forKey: "CodaCustomSourceSubscribedPresetURLs") {
+            subscribedPresetURLs = saved
+        }
+        if autoUpdateEnabled { startDailyUpdate() }
+    }
+
+    /// Toggle subscription to a preset URL. When enabled, also imports the script
+    /// immediately so the user gets the audio source right away.
+    func togglePresetSubscription(_ url: String) {
+        if let index = subscribedPresetURLs.firstIndex(of: url) {
+            subscribedPresetURLs.remove(at: index)
+            // Also remove any imported source that came from this URL
+            sources.removeAll { $0.sourceURL == url }
+            save()
+        } else {
+            subscribedPresetURLs.append(url)
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                do {
+                    _ = try await importOnline(url)
+                } catch {
+                    Self.log.error("Import preset subscription failed \(url): \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    /// Is the given preset URL currently subscribed?
+    func isPresetSubscribed(_ url: String) -> Bool {
+        subscribedPresetURLs.contains(url)
+    }
+
+    // MARK: - Auto-update from subscription URL
+
+    /// Start a daily timer that re-fetches every enabled source from its own `sourceURL`
+    /// and every subscribed preset subscription URL.
+    private func startDailyUpdate(hour: Int = 1, minute: Int = 0) {
+        updateTask?.cancel()
+        updateTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            while !Task.isCancelled {
+                let next = Self.nextDailyFireTime(hour: hour, minute: minute)
+                try? await Task.sleep(for: next.timeIntervalSinceNow)
+                await self.updateAllSubscriptions()
+            }
+        }
+    }
+
+    /// Next occurrence of the given daily time.
+    private static func nextDailyFireTime(hour: Int, minute: Int) -> Date {
+        let now = Date()
+        var cal = Calendar.current
+        cal.timeZone = .current
+        var comps = cal.dateComponents([.year, .month, .day], from: now)
+        comps.hour = hour
+        comps.minute = minute
+        comps.second = 0
+        var fire = cal.date(from: comps) ?? now
+        if fire <= now { fire = cal.date(byAdding: .day, value: 1, to: fire)! }
+        return fire
+    }
+
+    /// Re-fetch every enabled source that has a `sourceURL`, replacing the script
+    /// in place (by name) while preserving its enabled/disabled state.
+    func updateAllEnabledSources() async {
+        let targets = enabledSources.filter { $0.sourceURL != nil && !$0.sourceURL!.isEmpty }
+        guard !targets.isEmpty else { return }
+        for source in targets {
+            guard let urlString = source.sourceURL else { continue }
+            do {
+                let updated = try await importOnline(urlString)
+                Self.log.info("Auto-update custom source succeeded: \(updated.name)")
+            } catch {
+                Self.log.error("Auto-update custom source failed \(source.name): \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Re-fetch all subscribed preset subscription URLs (music-source-list fixed links).
+    /// Each URL's content may change daily, so we replace the imported script by name.
+    func updatePresetSubscriptions() async {
+        guard !subscribedPresetURLs.isEmpty else { return }
+        for urlString in subscribedPresetURLs {
+            do {
+                let updated = try await importOnline(urlString)
+                Self.log.info("Auto-update preset subscription succeeded: \(updated.name) from \(urlString)")
+            } catch {
+                Self.log.error("Auto-update preset subscription failed \(urlString): \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Update both user-imported sources (by sourceURL) and subscribed preset URLs.
+    func updateAllSubscriptions() async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await self.updateAllEnabledSources() }
+            group.addTask { await self.updatePresetSubscriptions() }
+        }
+    }
 
     // MARK: - Import
 
