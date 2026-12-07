@@ -27,8 +27,8 @@ struct CustomSource: Codable, Identifiable, Hashable, Sendable {
 /// list order before the built-in platforms. Scripts are evaluated only when a
 /// track needs them or the settings page is open.
 @MainActor
-final class CustomSourceStore: ObservableObject {
-    static let shared = CustomSourceStore()
+public final class CustomSourceStore: ObservableObject {
+    public static let shared = CustomSourceStore()
 
     enum Status: Equatable {
         case idle
@@ -122,7 +122,7 @@ final class CustomSourceStore: ObservableObject {
 
     /// Call once at app launch: if more than 24 hours have passed since the last
     /// update, re-fetch all subscribed preset URLs and enabled sources.
-    func checkAndUpdateOnLaunch() {
+    public func checkAndUpdateOnLaunch() {
         restoreSubscribedPresetURLs()
         let calendar = Calendar.current
         let shouldUpdate: Bool
