@@ -163,7 +163,6 @@ struct SettingsView: View {
             }
         }
         .pageFormRows()
-        }
         .pageFormStyle()
         .nativeTabBarScrolling()
         .filePickerHost(fileImporter)
