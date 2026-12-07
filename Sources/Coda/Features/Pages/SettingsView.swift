@@ -83,24 +83,26 @@ struct SettingsView: View {
                         }
                     }
 
-                    ForEach(CustomSourceStore.presetSubscriptionURLs.indices, id: \.self) { index in
-                        let url = CustomSourceStore.presetSubscriptionURLs[index]
-                        let displayName = URL(string: url)?.lastPathComponent ?? url
-                        Toggle(isOn: Binding(
-                            get: { CustomSourceStore.shared.isPresetSubscribed(url) },
-                            set: { newValue in
-                                CustomSourceStore.shared.togglePresetSubscription(url)
+                    let presetURLs = CustomSourceStore.presetSubscriptionURLs
+                    Group {
+                        ForEach(Array(presetURLs), id: \.self) { url in
+                            let displayName = URL(string: url)?.lastPathComponent ?? url
+                            Toggle(isOn: Binding(
+                                get: { CustomSourceStore.shared.isPresetSubscribed(url) },
+                                set: { newValue in
+                                    CustomSourceStore.shared.togglePresetSubscription(url)
+                                }
+                            )) {
+                                VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                                    Text(displayName)
+                                    Text(url)
+                                        .font(Theme.Typography.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
                             }
-                        )) {
-                            VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                                Text(displayName)
-                                Text(url)
-                                    .font(Theme.Typography.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
+                            .accessibilityLabel(displayName)
                         }
-                        .accessibilityLabel(displayName)
                     }
                 }
                 #endif
