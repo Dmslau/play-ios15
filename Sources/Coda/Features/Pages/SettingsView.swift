@@ -66,13 +66,10 @@ struct SettingsView: View {
                 .accessibilityLabel("立即更新音源")
 
                 if let last = CustomSourceStore.shared.lastUpdateDate {
-                    let formatter = DateFormatter()
-                    formatter.dateStyle = .medium
-                    formatter.timeStyle = .short
                     HStack {
                         Text("上次更新")
                         Spacer()
-                        Text(formatter.string(from: last))
+                        Text(last.formatted(date: .abbreviated, time: .shortened))
                             .font(Theme.Typography.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -204,7 +201,6 @@ private struct PresetSourceLinksSection: View {
 
     @ViewBuilder
     private func _presetLinkRow(url: String) -> some View {
-        let displayName = URL(string: url)?.lastPathComponent ?? url
         Toggle(isOn: Binding(
             get: { CustomSourceStore.shared.isPresetSubscribed(url) },
             set: { newValue in
@@ -212,13 +208,13 @@ private struct PresetSourceLinksSection: View {
             }
         )) {
             VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                Text(displayName)
+                Text(URL(string: url)?.lastPathComponent ?? url)
                 Text(url)
                     .font(Theme.Typography.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
         }
-        .accessibilityLabel(displayName)
+        .accessibilityLabel(URL(string: url)?.lastPathComponent ?? url)
     }
 }
