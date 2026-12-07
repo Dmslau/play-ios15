@@ -70,7 +70,7 @@ struct SettingsView: View {
 
                     ForEach(0..<CustomSourceStore.presetSubscriptionURLs.count, id: \.self) { index in
                         let url = CustomSourceStore.presetSubscriptionURLs[index]
-                        let displayName = url.lastPathComponent
+                        let displayName = URL(string: url)?.lastPathComponent ?? url
                         Toggle(isOn: Binding(
                             get: { CustomSourceStore.shared.isPresetSubscribed(url) },
                             set: { newValue in
