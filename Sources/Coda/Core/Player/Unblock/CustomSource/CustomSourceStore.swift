@@ -79,7 +79,7 @@ final class CustomSourceStore: ObservableObject {
            let stored = try? JSONDecoder().decode([CustomSource].self, from: data) {
             sources = stored
         }
-        restoreAutoUpdateSetting()
+        restoreSubscribedPresetURLs()
     }
 
     var enabledSources: [CustomSource] { sources.filter(\.isEnabled) }
