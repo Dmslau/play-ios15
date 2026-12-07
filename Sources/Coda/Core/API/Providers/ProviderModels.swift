@@ -26,7 +26,7 @@ enum ProviderAudioQuality: String, CaseIterable, Identifiable {
 
     /// 当前官方播放音质（默认 Hi-Res；不可用时由各平台接口自行降级）。
     static var current: ProviderAudioQuality {
-        let raw = Self.exhigh.rawValue
+        let raw = Self.higher.rawValue
         return ProviderAudioQuality(rawValue: raw) ?? .hires
     }
 }
