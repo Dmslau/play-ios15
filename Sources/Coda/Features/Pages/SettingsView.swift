@@ -83,7 +83,8 @@ struct SettingsView: View {
                         }
                     }
 
-                    ForEach(Array(CustomSourceStore.presetSubscriptionURLs.enumerated()), id: \.offset) { index, url in
+                    ForEach(CustomSourceStore.presetSubscriptionURLs.indices, id: \.self) { index in
+                        let url = CustomSourceStore.presetSubscriptionURLs[index]
                         let displayName = URL(string: url)?.lastPathComponent ?? url
                         Toggle(isOn: Binding(
                             get: { CustomSourceStore.shared.isPresetSubscribed(url) },
