@@ -10,17 +10,20 @@ permissions:
 env:
   RELEASE_TAG: build-${{ github.run_number }}
   APP_NAME: Coda
+  # 用户明确要求：macos-26 + 固定 Xcode 26.3
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
 
-      - name: Check Xcode
+      - name: Check pinned Xcode
         run: |
+          [ -d "$DEVELOPER_DIR" ] || { echo "Pinned Xcode not on this runner: $DEVELOPER_DIR" >&2; exit 1; }
           xcodebuild -version
           swift --version
 
