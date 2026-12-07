@@ -51,11 +51,11 @@ struct SettingsView: View {
             CustomSourcesSection(presentation: customSourcesPresentation)
             #if os(iOS)
             Section("自定义音源自动更新") {
-                Button(action: {
+                Button {
                     _ = Task {
                         await CustomSourceStore.shared.updateNow()
                     }
-                }, label: {
+                } label: {
                     VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
                         Text("立即更新音源")
                         Text("从所有已订阅的固定链接重新拉取最新脚本")
