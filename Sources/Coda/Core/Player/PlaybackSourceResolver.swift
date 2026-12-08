@@ -120,7 +120,7 @@ enum PlaybackSourceResolver {
     static func resolve(_ track: Track, official known: Official? = nil,
                         excluding excluded: Set<AudioSourceID> = [],
                         purpose: UnblockResolver.Purpose = .playback) async -> Resolution {
-        sourceLog.info("音源解析开始 trackId=\(track.id) name=\(track.name) provider=\(track.provider.rawValue) purpose=\(purpose.rawValue)")
+        sourceLog.info("音源解析开始 trackId=\(track.id) name=\(track.name) provider=\(track.provider.rawValue) purpose=\(String(describing: purpose))")
 
         let official: Official
         if let known { official = known } else { official = await Self.official(track) }

@@ -120,7 +120,7 @@ enum UnblockResolver {
         quality: AudioQuality,
         preferenceWindow: TimeInterval = UnblockResolver.preferenceWindow
     ) async -> (ResolvedAudioSource?, [Failure]) {
-        sourceLog.info("UnblockResolver.race开始 source数量=\(sources.count) 质量=\(quality.rawValue) 平台=\(query.platform) 歌曲ID=\(query.trackID)")
+        sourceLog.info("UnblockResolver.race开始 source数量=\(sources.count) 质量=\(quality.rawValue) 平台=\(query.origin.rawValue) 歌曲ID=\(query.neteaseID?.description ?? "nil")")
 
         await withTaskGroup(of: Event.self) { group in
             for (index, source) in sources.enumerated() {
@@ -182,7 +182,7 @@ enum UnblockResolver {
                 if remembers, let miss = error as? UnblockMiss {
                     await UnblockFailureMemory.shared.remember(miss, source: source.id, query)
                 }
-                sourceLog.error("UnblockResolver尝试源失败 trackId=\(track.id) 源=\(source.id.rawValue) 原因=\(reason)")
+                sourceLog.error("UnblockResolver尝试源失败 trackId=\(query.neteaseID?.description ?? "nil") 源=\(source.id.rawValue) 原因=\(reason)")
                 log.error("source=\(source.id.rawValue, privacy: .public) operation=resolve error=\(reason, privacy: .public)")
             }
             return .failed(reason)
