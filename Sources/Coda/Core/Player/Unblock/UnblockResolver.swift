@@ -34,7 +34,6 @@ enum UnblockResolver {
     /// Imported scripts load, search and call their own servers in turn.
     static let importedTimeout: TimeInterval = 8
     /// How long a preferred source may keep a ready, less preferred one waiting.
-    static let preferenceWindow: TimeInterval = 3
     /// Qishui runs after the others and needs time to fetch and decrypt.
     static let qishuiTimeout: TimeInterval = 10
 
@@ -113,15 +112,14 @@ enum UnblockResolver {
     }
 
     private enum Outcome: Sendable { case found(UnblockStream), failed(String) }
-    private enum Event: Sendable { case finished(Int, Outcome), preferenceWindowEnded }
+    private enum Event: Sendable { case finished(Int, Outcome) }
 
     static func race(
         _ sources: [any UnblockSource],
         query: UnblockQuery,
-        quality: AudioQuality,
-        preferenceWindow: TimeInterval = UnblockResolver.preferenceWindow
+        quality: AudioQuality
     ) async -> (ResolvedAudioSource?, [Failure]) {
-        sourceLog.info("UnblockResolver.race开始 source数量=\(sources.count) 质量=\(quality.rawValue) 平台=\(query.origin.rawValue) 歌曲ID=\(query.neteaseID?.description ?? "nil")")
+        sourceLog.info("UnblockResolver.race开始 source数量=\(sources.count) 质量=\(quality.rawValue) 歌曲ID=\(query.neteaseID?.description ?? "nil")")
 
         var result: (ResolvedAudioSource?, [Failure])?
 
@@ -132,39 +130,32 @@ enum UnblockResolver {
                     .finished(index, await attempt(source, query: query, quality: quality, timeout: timeout))
                 }
             }
-            group.addTask {
-                try? await Task.sleep(nanoseconds: UInt64(preferenceWindow * 1_000_000_000))
-                return .preferenceWindowEnded
-            }
             defer { group.cancelAll() }
 
             var outcomes: [Outcome?] = Array(repeating: nil, count: sources.count)
-            var takesAny = false
+            var failures: [Failure] = []
             for await event in group {
                 switch event {
-                case .finished(let index, let outcome): outcomes[index] = outcome
-                case .preferenceWindowEnded: takesAny = true
+                case .finished(let index, let outcome):
+                    outcomes[index] = outcome
+                    if case .failed(let reason) = outcome {
+                        failures.append(.init(source: sources[index].id, reason: reason))
+                    }
                 }
-                // The first source in order wins once everything before it
-                // failed, or has had its window.
+                // 哪个源先返回有效结果就立即胜出，取消其余所有任务
                for (index, outcome) in outcomes.enumerated() {
                    if case .found(let stream)? = outcome {
-                        let fails = outcomes.enumerated().compactMap { element -> Failure? in
-                            let (idx, oc) = element
-                            guard case .failed(let reason)? = oc else { return nil }
-                            return Failure(source: sources[idx].id, reason: reason)
-                       }
-                       result = (ResolvedAudioSource(id: sources[index].id, stream: stream) as ResolvedAudioSource?, fails)
+                       result = (ResolvedAudioSource(id: sources[index].id, stream: stream), failures)
                        group.cancelAll()
                        return
                    }
-                    if outcome == nil, !takesAny { break }
-                }
+               }
                 if !outcomes.contains(where: { $0 == nil }) { break }
             }
         }
         return result ?? (nil, [])
     }
+
 
     /// One source's answer, with the reason when it has no stream.
     private static func attempt(
