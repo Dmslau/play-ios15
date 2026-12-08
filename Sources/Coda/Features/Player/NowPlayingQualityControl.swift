@@ -127,7 +127,6 @@ struct NowPlayingQualityControl: View {
     private func loadQualities() async {
         // 仅占位，保留以避免引用错误
     }
-private struct QualityWaveMark: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
         let width = rect.width * 0.72
