@@ -1239,7 +1239,7 @@ struct NowPlayingView: View {
             cardWidth: size,
             canGoPrevious: canGoPrevious,
             onOpen: opensAlbum ? { if let id = album?.id { openTrackDestination(.album(id)) } } : nil,
-            onPrevious: { player.previous() },
+            onPrevious: { if !settings.disableSwipeToAlbum { player.previous() } },
             onNext: { player.next() }
         ) {
             artworkSurface(size: size, cornerRadius: cornerRadius)
