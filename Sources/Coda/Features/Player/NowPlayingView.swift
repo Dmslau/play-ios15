@@ -1654,9 +1654,8 @@ struct NowPlayingTrackMoreMenu: View {
             playbackControls
             Divider()
         }
-        PlaybackPlatformMenu(track: track)
-        playbackSourceButton
-        LyricsSourceMenu()
+       PlaybackPlatformMenu(track: track)
+       LyricsSourceMenu()
         if showsLyricsAdjustment {
             lyricsTimingControls
         }
@@ -1666,18 +1665,6 @@ struct NowPlayingTrackMoreMenu: View {
         #endif
         Divider()
         
-        // 音质设置
-        Section {
-            Picker("第三方音源音质", selection: Binding(
-                get: { self.settings.autoPreferSourceTargetQuality },
-                set: { self.settings.autoPreferSourceTargetQuality = $0 }
-            )) {
-                Text("最低 (128k)").tag(AudioQuality.standard)
-                Text("最高").tag(AudioQuality.jymaster)
-            }
-            .pickerStyle(.menu)
-        }
-        Divider()
         if track.album.id != 0 {
             let album = track.album
             Button { onOpenDestination?(.album(album.id)) } label: {
@@ -1694,19 +1681,6 @@ struct NowPlayingTrackMoreMenu: View {
             ShareLink(item: url) { Label("分享", systemImage: "square.and.arrow.up") }
         }
         TrackDownloadActions(track: track, showsIcons: true)
-    }
-
-    private var playbackSourceButton: some View {
-        Button {
-            #if os(macOS)
-            showsMorePopover = false
-            #endif
-            MeteredDownloadCenter.shared.playbackSourceRequest = DownloadSourceRequest(track: track)
-        } label: {
-            Label("音源优选", systemImage: "slider.horizontal.3")
-        }
-        .disabled(player.currentTrack?.id != track.id)
-        .accessibilityIdentifier("playbackSourcePicker")
     }
 
     @ViewBuilder
@@ -1731,9 +1705,8 @@ struct NowPlayingTrackMoreMenu: View {
         #endif
 
         Divider()
-        PlaybackPlatformMenu(track: track)
-        playbackSourceButton
-        LyricsSourceMenu()
+       PlaybackPlatformMenu(track: track)
+       LyricsSourceMenu()
         if showsLyricsAdjustment {
             lyricsTimingControls
         }
