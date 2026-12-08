@@ -116,6 +116,7 @@ final class SettingsManager: ObservableObject {
     enum Keys {
         static let quality = "settings.audioQuality"
         static let highestQuality = "settings.alwaysHighestAudioQuality"
+        static let autoHidePlaybackControls = "settings.autoHidePlaybackControls"
         static let downloadQuality = "settings.downloadQuality"
         static let appearance = "settings.appearance"
         static let showTranslation = "settings.showLyricsTranslation"
