@@ -1,4 +1,6 @@
-import SwiftUI
+import 
+
+}  // Close SettingsViewSwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject private var settings: SettingsManager
@@ -249,6 +251,8 @@ struct SettingsView: View {
         uploadAlert = true
     }
 #endif
+
+}  // Close SettingsView
 
 /// 独立的预置订阅链接列表视图，手动展开 10 个链接以避免 SwiftUI ForEach 被误解析为 TableColumn
 private struct PresetSourceLinksSection: View {
