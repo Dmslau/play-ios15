@@ -128,9 +128,9 @@ struct SettingsView: View {
             }
            #endif
         #if os(iOS)
-        Section("' + bytes([0xe6, 0x97, 0xa5, 0xe5, 0xbf, 0x97, 0xe4, 0xb8, 0x8e, 0xe8, 0xb0, 0x83, 0xe8, 0xaf, 0x95]) + b'") {
+        Section("日志与调试") {
             HStack {
-                Text("' + bytes([0xe5, 0x53, 0xf0, 0xe5, 0x9c, 0xb0]) + b'")
+                Text("发送地址")
                 Spacer()
                 TextField("http://192.168.x.x:8080/logs", text: Binding(
                     get: { CodaLogger.shared.remoteUploadURL ?? "" },
@@ -146,19 +146,20 @@ struct SettingsView: View {
                     await uploadLogsWithFeedback()
                 }
             } label: {
-                Label("' + bytes([0xe7, 0xac, 0xac, 0xe5, 0x88, 0xb6, 0xe7, 0x94, 0x9f]) + b'", systemImage: "arrow.up.circle")
+                Label("立即发送", systemImage: "arrow.up.circle")
             }
-            .accessibilityLabel("' + bytes([0xe7, 0xac, 0xac, 0xe5, 0x88, 0xb6, 0xe6, 0x97, 0xa5, 0xe5, 0xbf, 0x97]) + b'")
+            .accessibilityLabel("立即发送日志")
 
             Button {
                 CodaLogger.shared.clearLogs()
-                uploadMessage = "' + bytes([0xe6, 0x97, 0xa5, 0xe5, 0xbf, 0x97, 0xe5, 0xbe, 0xae, 0xe5, 0x8a, 0xa0]) + b'"
+                uploadMessage = "日志已清空"
                 uploadAlert = true
             } label: {
-                Label("' + bytes([0xe6,0xb8,0x85,0xe7,0x90,0x86]) + b'", systemImage: "trash")
+                Label("清空日志", systemImage: "trash")
             }
-            .accessibilityLabel("' + bytes([0xe6,0xb8,0x85,0xe7,0x90,0x86,0xe6,0x9c,0xac,0xe5,0x91,0xbd,0xe6,0x97,0xa5,0xe5,0xbf,0x97]) + b'")
+            .accessibilityLabel("清空本地日志")
         }
+        #endif
         #if os(iOS)
         Section("音源自动切换") {
                 Toggle("VIP 试听自动切第三方", isOn: .constant(true))
@@ -233,28 +234,16 @@ struct SettingsView: View {
     private func uploadLogsWithFeedback() async {
         guard let urlString = CodaLogger.shared.remoteUploadURL,
               let url = URL(string: urlString) else {
-            uploadMessage = "\u672a\u914d\u7f6e\u670d\u52a1\u5668\u5730\u5740\uff0c\u4e0a\u4f20\u5931\u8d25"
+            uploadMessage = "未配置发送地址，上传失败"
             uploadAlert = true
             return
         }
 
-        CodaLogger.shared.uploadLogs()
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.timeoutInterval = 10
-        request.httpBody = "{}".data(using: .utf8)
-
-        do {
-            let (_, response) = try await URLSession.shared.data(for: request)
-            if let http = response as? HTTPURLResponse, http.statusCode == 200 {
-                uploadMessage = "\u65e5\u5fd6\u4e0a\u4f20\u6210\u529f"
-            } else {
-                uploadMessage = "\u4e0a\u4f20\u5931\u8d25\uff0c\u670d\u52a1\u5668\u54cd\u61c9\u5f02\u5e38"
-            }
-        } catch {
-            uploadMessage = "\u4e0a\u4f20\u5931\u8d25\uff0c\u65e0\u6cd5\u8fde\u63a5\u5230\u670d\u52a1\u5668"
+        let ok = await CodaLogger.shared.uploadLogs(to: url)
+        if ok {
+            uploadMessage = "日志上传成功"
+        } else {
+            uploadMessage = "日志上传失败，请检查电脑接收服务是否已开启"
         }
         uploadAlert = true
     }
