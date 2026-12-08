@@ -1563,8 +1563,8 @@ struct NowPlayingTrackMoreMenu: View {
     @EnvironmentObject private var account: AccountStore
     @ObservedObject private var mode = AggregateMode.shared
 
-    #if os(macOS)
     @EnvironmentObject private var settings: SettingsManager
+    #if os(macOS)
     @State private var showsMorePopover = false
     #endif
 
