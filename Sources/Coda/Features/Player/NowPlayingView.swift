@@ -1716,6 +1716,7 @@ struct NowPlayingTrackMoreMenu: View {
        TrackDownloadActions(track: track, showsIcons: true)
     }
 
+    // kxbuild-force-rebuild
     private var playbackSourceButton: some View {
         Button {
             #if os(macOS)
@@ -2173,3 +2174,5 @@ private struct DesktopPlayerHandle: View {
     }
 }
 #endif
+
+
