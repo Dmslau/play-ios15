@@ -144,6 +144,23 @@ public final class CodaLogger {
         }
     }
 
+    /// 将当前待上传日志 POST 到指定 URL，返回服务器是否响应 200
+    public func uploadLogs(to url: URL) async -> Bool {
+        guard !pendingLogs.isEmpty else { return false }
+        let logs = pendingLogs
+        pendingLogs.removeAll()
+        return await sendLogs(logs, to: url)
+    }
+
+    /// 清空本地日志（内存队列 + 日志文件）
+    public func clearLogs() {
+        queue.async { [weak self] in
+            guard let self = self else { return }
+            self.pendingLogs.removeAll()
+            try? self.fileManager.removeItem(at: self.logFileURL)
+        }
+    }
+
     private func sendLogs(_ logs: [LogEntry], to url: URL) async {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
