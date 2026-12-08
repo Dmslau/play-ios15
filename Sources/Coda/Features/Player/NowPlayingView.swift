@@ -682,14 +682,8 @@ struct NowPlayingView: View {
     }
 
     private func registerPortraitControlsActivity() {
-        // 自动隐藏已关闭时，只显示控件，不启动自动隐藏定时器；
-        // 点击歌词空白仍可手动切换显示/隐藏。
-        guard settings.autoHideLyricsUI else {
-            withAnimation(portraitInterfaceAnimation(duration: 0.34)) {
-                portraitControlsCollapsed = false
-            }
-            return
-        }
+        // 自动隐藏已关闭时，不做任何事：既不自动隐藏，也不响应点击切换
+        guard settings.autoHideLyricsUI else { return }
         portraitControlsActivityGeneration &+= 1
         withAnimation(portraitInterfaceAnimation(duration: 0.34)) {
             portraitControlsCollapsed = false
@@ -697,13 +691,17 @@ struct NowPlayingView: View {
     }
 
     /// Restarts the 3s idle interval without revealing collapsed controls.
+    /// 自动隐藏已关闭时，不重启定时器。
     private func restartPortraitControlsIdleTimer() {
+        guard settings.autoHideLyricsUI else { return }
         portraitControlsActivityGeneration &+= 1
     }
 
     /// A tap on blank lyric space toggles the controls. Hiding by hand also
     /// works while paused; VoiceOver keeps them visible.
+    /// 自动隐藏已关闭时，点击歌词空白也不做任何事。
     private func togglePortraitControlsFromTap() {
+        guard settings.autoHideLyricsUI else { return }
         guard !portraitControlsCollapsed, usesPortraitLyricsInterface, !playerVoiceOverEnabled,
               !portraitControlsInteractionActive else {
             registerPortraitControlsActivity()
@@ -716,6 +714,7 @@ struct NowPlayingView: View {
     }
 
     private func setPortraitControlsVisible(_ visible: Bool) {
+        guard settings.autoHideLyricsUI else { return }
         if visible {
             registerPortraitControlsActivity()
         } else {
