@@ -1,5 +1,8 @@
 import Foundation
 
+/// 音源解析决策日志，用于远程调试 VIP/试听片段切换问题。
+private let sourceLog = CodaLogger.shared
+
 /// Why a track cannot play, in words the listener can act on.
 struct PlaybackFailure: Equatable, Sendable {
     let platform: String
@@ -117,22 +120,58 @@ enum PlaybackSourceResolver {
     static func resolve(_ track: Track, official known: Official? = nil,
                         excluding excluded: Set<AudioSourceID> = [],
                         purpose: UnblockResolver.Purpose = .playback) async -> Resolution {
+        sourceLog.info("音源解析开始 trackId=\(track.id) name=\(track.name) provider=\(track.provider.rawValue) purpose=\(purpose.rawValue)")
+
         let official: Official
         if let known { official = known } else { official = await Self.official(track) }
         let url = official.data?.url.flatMap { track.playbackURL($0) }
+        sourceLog.info("官方音源结果 trackId=\(track.id) url=\(url?.absoluteString ?? "nil") freeTrialInfo=\(official.data?.freeTrialInfo != nil) code=\(official.data?.code ?? -1) fee=\(official.data?.fee ?? 0) error=\(official.error?.localizedDescription ?? "nil")")
+
         var failure = PlaybackFailure(platform: platformName(track), official: reason(official, url: url, track: track))
-        if let url, official.data?.freeTrialInfo == nil {
+        // 只要是试听片段，直接跳过官方，优先尝试第三方音源
+        if official.data?.freeTrialInfo != nil {
+            sourceLog.info("官方音源为试听片段，跳过官方直接尝试第三方音源 trackId=\(track.id)")
+            let replacement = await UnblockResolver.resolve(
+                track, quality: SettingsManager.shared.autoPreferSourceTargetQuality,
+                excluding: excluded, purpose: purpose)
+            sourceLog.info("第三方音源解析完成 trackId=\(track.id) source=\(replacement.source?.id.rawValue ?? "nil") 尝试源数量=\(replacement.attemptedSources.count) 失败数量=\(replacement.failures.count)")
+            for f in replacement.failures {
+                sourceLog.warning("第三方音源失败 trackId=\(track.id) 源=\(f.source.rawValue) 原因=\(f.reason)")
+            }
+            failure.sources = replacement.failures
+            if let source = replacement.source {
+                sourceLog.info("音源解析使用第三方音源 trackId=\(track.id) 源=\(source.id.rawValue) 质量=\(source.quality?.rawValue ?? "nil")")
+                return Resolution(url: source.url, unblock: source,
+                                  attemptedSources: replacement.attemptedSources, failure: failure)
+            }
+            sourceLog.error("第三方音源均不可用，无法播放试听片段 trackId=\(track.id)")
+            return Resolution(url: nil, data: nil,
+                              attemptedSources: replacement.attemptedSources, failure: failure)
+        }
+
+        // 非试听片段，官方可用则直接使用官方
+        if let url {
+            sourceLog.info("音源解析使用官方音源 trackId=\(track.id) url=\(url.absoluteString)")
             return Resolution(url: url, data: official.data, failure: failure)
         }
+
+        // 官方不可用（无 url，非 trial），尝试第三方
+        sourceLog.info("官方音源不可用，切换到第三方音源 trackId=\(track.id) 原因=\(failure.official ?? "未知")")
         let replacement = await UnblockResolver.resolve(
             track, quality: SettingsManager.shared.autoPreferSourceTargetQuality,
             excluding: excluded, purpose: purpose)
+        sourceLog.info("第三方音源解析完成 trackId=\(track.id) source=\(replacement.source?.id.rawValue ?? "nil") 尝试源数量=\(replacement.attemptedSources.count) 失败数量=\(replacement.failures.count)")
+        for f in replacement.failures {
+            sourceLog.warning("第三方音源失败 trackId=\(track.id) 源=\(f.source.rawValue) 原因=\(f.reason)")
+        }
         failure.sources = replacement.failures
         if let source = replacement.source {
+            sourceLog.info("音源解析使用第三方音源 trackId=\(track.id) 源=\(source.id.rawValue) 质量=\(source.quality?.rawValue ?? "nil")")
             return Resolution(url: source.url, unblock: source,
                               attemptedSources: replacement.attemptedSources, failure: failure)
         }
-        return Resolution(url: url, data: url == nil ? nil : official.data,
+        sourceLog.error("第三方音源均不可用，无可用音源 trackId=\(track.id)")
+        return Resolution(url: nil, data: nil,
                           attemptedSources: replacement.attemptedSources, failure: failure)
     }
 
