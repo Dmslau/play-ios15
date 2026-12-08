@@ -76,7 +76,7 @@ struct NowPlayingQualityControl: View {
             return options.sorted { (AudioQuality.allCases.firstIndex(of: $0.quality) ?? 0) < (AudioQuality.allCases.firstIndex(of: $1.quality) ?? 0) }
         }
         return AudioQualityOption.unified(qualities)
-    end
+    }
 
     var body: some View {
         Group {
@@ -88,7 +88,7 @@ struct NowPlayingQualityControl: View {
     }
 
     @ViewBuilder
-    private var qualityMenu: some View {
+    var qualityMenu: some View {
         HStack(spacing: 4) {
             if player.isSwitchingAudioQuality {
                 ProgressView().controlSize(.mini).tint(.white)
@@ -114,12 +114,12 @@ struct NowPlayingQualityControl: View {
     }
 
     @ViewBuilder
-    private var qualityOptions: some View {
+    var qualityOptions: some View {
         EmptyView()
     }
 
     @MainActor
-    private func loadQualities() async {
+    func loadQualities() async {
         // 仅占位，保留以避免引用错误
     }
 }
