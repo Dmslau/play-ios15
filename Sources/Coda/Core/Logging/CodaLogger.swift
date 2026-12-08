@@ -1,13 +1,15 @@
 import Foundation
 
-/// 统一日志模块：输出到控制台 + 本地文件，异步批量上传到局域网接收服务
+/// Coda 专用日志模块：与 Apple os.Logger 并行，不冲突。
+/// 输出到控制台 + 本地文件，异步批量上传到局域网接收服务（scripts/log_server.py）。
+///
 /// 使用方式：
-///   Logger.shared.info("加载音源完成")
-///   Logger.shared.error("网络请求失败", error: error)
-///   Logger.shared.remoteUploadURL = "http://192.168.1.100:8080/logs"
-///   Logger.shared.isRemoteUploadEnabled = true
-public final class Logger {
-    public static let shared = Logger()
+///   CodaLogger.shared.info("加载音源完成")
+///   CodaLogger.shared.error("网络请求失败", error: error)
+///   CodaLogger.shared.remoteUploadURL = "http://192.168.1.100:8080/logs"
+///   CodaLogger.shared.isRemoteUploadEnabled = true
+public final class CodaLogger {
+    public static let shared = CodaLogger()
 
     public enum Level: String, CaseIterable, Comparable {
         case debug = "DEBUG"
@@ -26,7 +28,7 @@ public final class Logger {
     private var pendingLogs: [LogEntry] = []
     private let maxPendingLogs = 50
 
-    /// 是否启用远程上传（默认关闭，需手动打开）
+    /// 是否启用远程上传（默认关闭）
     public var isRemoteUploadEnabled: Bool {
         get { UserDefaults.standard.bool(forKey: "coda.logger.remoteUploadEnabled") }
         set { UserDefaults.standard.set(newValue, forKey: "coda.logger.remoteUploadEnabled") }
@@ -140,9 +142,17 @@ public final class Logger {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.timeoutInterval = 10
 
+        #if os(iOS)
+        let device = UIDevice.current.name
+        let osInfo = UIDevice.current.systemName + " " + UIDevice.current.systemVersion
+        #else
+        let device = ProcessInfo.processInfo.hostName
+        let osInfo = ProcessInfo.processInfo.operatingSystemVersionString
+        #endif
+
         let payload: [String: Any] = [
-            "device": Host.current().localizedName ?? "unknown",
-            "os": ProcessInfo.processInfo.operatingSystemVersionString,
+            "device": device,
+            "os": osInfo,
             "logs": logs.map { [
                 "timestamp": ISO8601DateFormatter.string(from: $0.timestamp, timeZone: TimeZone.current, formatOptions: [.withInternetDateTime]),
                 "level": $0.level.rawValue,
