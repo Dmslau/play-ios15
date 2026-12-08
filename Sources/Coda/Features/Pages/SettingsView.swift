@@ -9,6 +9,8 @@ struct SettingsView: View {
     @State private var pendingStorageDeletion: StorageItem?
     @State private var automaticCacheLimitMB: Int?
     @State private var showsDisclaimer = false
+    @State private var uploadAlert = false
+    @State private var uploadMessage = ""
     @StateObject private var customSourcesPresentation = CustomSourcesPresentation()
     @StateObject private var fileImporter = FilePicker()
     #if os(iOS)
@@ -40,6 +42,11 @@ struct SettingsView: View {
         }
         .modifier(MusicAccountsPresenter(presentation: accountsPresentation))
         .modifier(CustomSourcesPresenter(presentation: customSourcesPresentation))
+        .alert("上传结果", isPresented: $uploadAlert) {
+            Button("确定", role: .cancel) {}
+        } message: {
+            Text(uploadMessage)
+        }
     }
 
     private var settingsForm: some View {
@@ -148,7 +155,9 @@ struct SettingsView: View {
                 .disableAutocorrection(true)
             }
             Button {
-                CodaLogger.shared.uploadLogs()
+                Task {
+                    await uploadLogsWithFeedback()
+                }
             } label: {
                 Label("立即上传", systemImage: "arrow.up.circle")
             }
