@@ -682,6 +682,14 @@ struct NowPlayingView: View {
     }
 
     private func registerPortraitControlsActivity() {
+        // 自动隐藏已关闭时，只显示控件，不启动自动隐藏定时器；
+        // 点击歌词空白仍可手动切换显示/隐藏。
+        guard settings.autoHideLyricsUI else {
+            withAnimation(portraitInterfaceAnimation(duration: 0.34)) {
+                portraitControlsCollapsed = false
+            }
+            return
+        }
         portraitControlsActivityGeneration &+= 1
         withAnimation(portraitInterfaceAnimation(duration: 0.34)) {
             portraitControlsCollapsed = false

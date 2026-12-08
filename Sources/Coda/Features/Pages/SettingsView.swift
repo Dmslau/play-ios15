@@ -135,6 +135,14 @@ struct SettingsView: View {
                     Text("最高").tag(AudioQuality.jymaster)
                 }
                 .pickerStyle(.menu)
+                Text("第三方音源查询不稳定，音质选择不是百分百命中，以实际播放为准")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("界面行为") {
+                Toggle("歌词页无操作3s后隐藏UI", isOn: $settings.autoHideLyricsUI)
+                Toggle("右滑进入专辑页", isOn: $settings.disableSwipeToAlbum)
             }
 #endif
             #if os(macOS)

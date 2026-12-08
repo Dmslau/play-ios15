@@ -149,6 +149,8 @@ final class SettingsManager: ObservableObject {
         static let enableAudioCache = "settings.enableAudioCache"
         static let audioCacheSizeMB = "settings.audioCacheSizeMB"
         static let audioCacheAutomatic = "settings.audioCacheAutomatic"
+        static let autoHideLyricsUI = "settings.autoHideLyricsUI"
+        static let disableSwipeToAlbum = "settings.disableSwipeToAlbum"
     }
 
     @Published var audioQuality: AudioQuality {
@@ -198,6 +200,16 @@ final class SettingsManager: ObservableObject {
     /// `audioCacheSizeMB`; see `AutomaticCacheLimit`.
     @Published var audioCacheAutomatic: Bool {
         didSet { UserDefaults.standard.set(audioCacheAutomatic, forKey: Keys.audioCacheAutomatic) }
+    }
+
+    /// 歌词页无操作3s后自动隐藏UI（播放控件、歌词等）
+    @Published var autoHideLyricsUI: Bool {
+        didSet { UserDefaults.standard.set(autoHideLyricsUI, forKey: Keys.autoHideLyricsUI) }
+    }
+
+    /// 右滑歌词页进入专辑页
+    @Published var disableSwipeToAlbum: Bool {
+        didSet { UserDefaults.standard.set(disableSwipeToAlbum, forKey: Keys.disableSwipeToAlbum) }
     }
 
     static func normalizedAudioCacheSizeMB(_ value: Int) -> Int {
@@ -369,6 +381,8 @@ final class SettingsManager: ObservableObject {
         // A size somebody chose stays chosen; the untouched default becomes automatic.
         audioCacheAutomatic = defaults.object(forKey: Keys.audioCacheAutomatic) as? Bool
             ?? (defaults.object(forKey: Keys.audioCacheSizeMB) as? Int).map { $0 == AudioCache.defaultMaximumSizeMB } ?? true
+        autoHideLyricsUI = defaults.bool(forKey: Keys.autoHideLyricsUI)
+        disableSwipeToAlbum = defaults.bool(forKey: Keys.disableSwipeToAlbum)
         let storedAudioCacheSizeMB = defaults.object(forKey: Keys.audioCacheSizeMB) as? Int
             ?? AudioCache.defaultMaximumSizeMB
         let normalizedAudioCacheSizeMB = Self.normalizedAudioCacheSizeMB(storedAudioCacheSizeMB)
