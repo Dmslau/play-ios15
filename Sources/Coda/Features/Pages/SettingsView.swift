@@ -133,28 +133,26 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .accessibilityLabel("远程上传日志")
+           .accessibilityLabel("远程上传日志")
 
-            if CodaLogger.shared.isRemoteUploadEnabled {
-                HStack {
-                    Text("服务器地址")
-                    Spacer()
-                    TextField("http://192.168.x.x:8080/logs", text: Binding(
-                        get: { CodaLogger.shared.remoteUploadURL ?? "" },
-                        set: { CodaLogger.shared.remoteUploadURL = $0.isEmpty ? nil : $0 }
-                    ))
-                    .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 260)
-                    .autocapitalization(.none)
-                    .disableAutocorrection(true)
-                }
-                Button {
-                    CodaLogger.shared.uploadLogs()
-                } label: {
-                    Label("立即上传", systemImage: "arrow.up.circle")
-                }
-                .accessibilityLabel("立即上传日志")
+            HStack {
+                Text("服务器地址")
+                Spacer()
+                TextField("http://192.168.x.x:8080/logs", text: Binding(
+                    get: { CodaLogger.shared.remoteUploadURL ?? "" },
+                    set: { CodaLogger.shared.remoteUploadURL = $0.isEmpty ? nil : $0 }
+                ))
+                .textFieldStyle(.roundedBorder)
+                .frame(maxWidth: 260)
+                .autocapitalization(.none)
+                .disableAutocorrection(true)
             }
+            Button {
+                CodaLogger.shared.uploadLogs()
+            } label: {
+                Label("立即上传", systemImage: "arrow.up.circle")
+            }
+            .accessibilityLabel("立即上传日志")
         }
         #endif
         #if os(iOS)
