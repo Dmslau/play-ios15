@@ -1665,6 +1665,16 @@ struct NowPlayingTrackMoreMenu: View {
         SleepTimerMenu(player: player)
         #endif
         Divider()
+        
+        // 音质设置
+        Section {
+            Picker("第三方音源音质", selection: $settings.autoPreferSourceTargetQuality) {
+                Text("最低 (128k)").tag(AudioQuality.standard)
+                Text("最高").tag(AudioQuality.jymaster)
+            }
+            .pickerStyle(.menu)
+        }
+        Divider()
         if track.album.id != 0 {
             let album = track.album
             Button { onOpenDestination?(.album(album.id)) } label: {
