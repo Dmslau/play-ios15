@@ -1654,11 +1654,12 @@ struct NowPlayingTrackMoreMenu: View {
             playbackControls
             Divider()
         }
-       PlaybackPlatformMenu(track: track)
-       LyricsSourceMenu()
-        if showsLyricsAdjustment {
-            lyricsTimingControls
-        }
+  PlaybackPlatformMenu(track: track)
+  LyricsSourceMenu()
+    playbackSourceButton
+    if showsLyricsAdjustment {
+        lyricsTimingControls
+    }
         #if os(iOS)
         Divider()
         SleepTimerMenu(player: player)
