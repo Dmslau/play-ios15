@@ -15,8 +15,6 @@ struct NowPlayingQualityControl: View {
     }
 
     private var title: String {
-        // KuGou can resolve a playable stream without reporting its encoding.
-        // Keep the menu available without presenting the preference as fact.
         if player.audioQualityBadgeState == nil, player.currentTrack != nil {
             return String(localized: "音质")
         }
@@ -82,14 +80,11 @@ struct NowPlayingQualityControl: View {
 
     var body: some View {
         Group {
-            // Keep the trigger separate from the scrubber gesture.
             if !title.isEmpty { qualityMenu }
         }
         .task(id: "\(player.currentTrack?.id ?? 0):\(account.offlineScope):\(player.currentUnblockSourceID?.rawValue ?? "")") {
             await loadQualities()
         }
-    }
-
     }
 
     @ViewBuilder
@@ -127,6 +122,11 @@ struct NowPlayingQualityControl: View {
     private func loadQualities() async {
         // 仅占位，保留以避免引用错误
     }
+}
+
+/// Three flowing strokes identify lossless/high-resolution audio without a disclosure arrow.
+private struct QualityWaveMark: Shape {
+    func path(in rect: CGRect) -> Path {
         var path = Path()
         let width = rect.width * 0.72
         for wave in 0..<3 {
