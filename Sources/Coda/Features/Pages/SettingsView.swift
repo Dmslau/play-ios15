@@ -119,9 +119,46 @@ struct SettingsView: View {
                     .accessibilityHint("开启系统竖排方向锁定时也可切换")
                 }
             }
-            #endif
-            #if os(iOS)
-            Section("音源自动切换") {
+           #endif
+        #if os(iOS)
+        Section("日志与调试") {
+            Toggle(isOn: Binding(
+                get: { CodaLogger.shared.isRemoteUploadEnabled },
+                set: { CodaLogger.shared.isRemoteUploadEnabled = $0 }
+            )) {
+                VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                    Text("远程上传日志")
+                    Text("将运行日志上传到电脑上的局域网日志接收服务")
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityLabel("远程上传日志")
+
+            if CodaLogger.shared.isRemoteUploadEnabled {
+                HStack {
+                    Text("服务器地址")
+                    Spacer()
+                    TextField("http://192.168.x.x:8080/logs", text: Binding(
+                        get: { CodaLogger.shared.remoteUploadURL ?? "" },
+                        set: { CodaLogger.shared.remoteUploadURL = $0.isEmpty ? nil : $0 }
+                    ))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 260)
+                    .autocapitalization(.none)
+                    .disableAutocorrection(true)
+                }
+                Button {
+                    CodaLogger.shared.uploadLogs()
+                } label: {
+                    Label("立即上传", systemImage: "arrow.up.circle")
+                }
+                .accessibilityLabel("立即上传日志")
+            }
+        }
+        #endif
+        #if os(iOS)
+        Section("音源自动切换") {
                 Toggle("VIP 试听自动切第三方", isOn: .constant(true))
                 Picker("第三方音源音质", selection: $settings.autoPreferSourceTargetQuality) {
                     Text("最低 (128k)").tag(AudioQuality.standard)
