@@ -40,7 +40,7 @@ public final class CodaLogger {
         set { UserDefaults.standard.set(newValue, forKey: "coda.logger.remoteUploadURL") }
     }
 
-    private struct LogEntry: Codable, Equatable {
+    private struct LogEntry: Equatable {
         let timestamp: Date
         let level: Level
         let message: String
@@ -142,13 +142,8 @@ public final class CodaLogger {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.timeoutInterval = 10
 
-        #if os(iOS)
-        let device = UIDevice.current.name
-        let osInfo = UIDevice.current.systemName + " " + UIDevice.current.systemVersion
-        #else
         let device = ProcessInfo.processInfo.hostName
         let osInfo = ProcessInfo.processInfo.operatingSystemVersionString
-        #endif
 
         let payload: [String: Any] = [
             "device": device,
