@@ -28,6 +28,9 @@ public final class CodaLogger {
     private var pendingLogs: [LogEntry] = []
     private let maxPendingLogs = 50
 
+    /// 自动发现局域网日志服务器，App 启动时自动调用，无需手动配置 IP
+    private var hasAutoDiscovered = false
+
     /// 是否启用远程上传（默认关闭）
     public var isRemoteUploadEnabled: Bool {
         get { UserDefaults.standard.bool(forKey: "coda.logger.remoteUploadEnabled") }
@@ -57,6 +60,11 @@ public final class CodaLogger {
 
         Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             self?.uploadLogs()
+        }
+
+        // App 启动时自动发现局域网日志服务器，不阻塞主线程
+        DispatchQueue.global(qos: .background).async { [weak self] in
+            self?.autoDiscoverLogServer()
         }
     }
 
@@ -190,4 +198,102 @@ public final class CodaLogger {
         f.formatOptions = [.withInternetDateTime]
         return f
     }()
+
+    /// 自动发现局域网中的 Coda 日志接收服务器
+    /// 获取本地 Wi-Fi IP 后，扫描同网段常见地址的 8080 端口，
+    /// 发现服务器后自动设置 remoteUploadURL 并开启上传
+    private func autoDiscoverLogServer() {
+        guard !hasAutoDiscovered else { return }
+        hasAutoDiscovered = true
+
+        guard let localIP = getLocalIPAddress(),
+              let prefix = localIPPrefix(from: localIP) else { return }
+
+        // 优先探测常见地址：网关(.1)、.100、.149（你的电脑 IP）、.2
+        let candidates = ["1", "2", "100", "149", "50", "10"]
+        let group = DispatchGroup()
+        var foundURL: String?
+
+        for suffix in candidates {
+            group.enter()
+            let ip = prefix + suffix
+            probeLogServer(at: ip, port: 8080) { success in
+                defer { group.leave() }
+                if success, foundURL == nil {
+                    foundURL = "http://\(ip):8080/logs"
+                }
+            }
+        }
+
+        group.notify(queue: .global(qos: .background)) { [weak self] in
+            guard let self = self, let url = foundURL else { return }
+            DispatchQueue.main.async {
+                self.remoteUploadURL = url
+                self.isRemoteUploadEnabled = true
+                self.uploadLogs() // 立即上传已积压的日志
+            }
+        }
+    }
+
+    /// 探测指定地址是否是 Coda 日志服务器（发送空 POST 到 /logs，期待 200）
+    private func probeLogServer(at ip: String, port: Int, completion: @escaping (Bool) -> Void) {
+        guard let url = URL(string: "http://\(ip):\(port)/logs") else {
+            completion(false)
+            return
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 1.5
+        request.httpBody = "{}".data(using: .utf8)
+
+        let task = URLSession.shared.dataTask(with: request) { _, response, _ in
+            if let http = response as? HTTPURLResponse, http.statusCode == 200 {
+                completion(true)
+            } else {
+                completion(false)
+            }
+        }
+        task.resume()
+
+        // 超时兜底
+        DispatchQueue.global().asyncAfter(deadline: .now() + 2.0) {
+            if task.state == .running {
+                task.cancel()
+                completion(false)
+            }
+        }
+    }
+
+    /// 获取本地 Wi-Fi (en0) IPv4 地址
+    private func getLocalIPAddress() -> String? {
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddr) == 0 else { return nil }
+        var address: String?
+        var ptr = ifaddr
+        while ptr != nil {
+            defer { ptr = ptr?.pointee.ifa_next }
+            let interface = ptr?.pointee
+            let addrFamily = interface?.ifa_addr.pointee.sa_family
+            if addrFamily == Int8(AF_INET) {
+                let name = String(cString: interface!.ifa_name)
+                if name == "en0" {
+                    var addr = interface?.ifa_addr.pointee
+                    var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                    getnameinfo(&addr!, socklen_t(interface!.ifa_addr.pointee.sa_len),
+                                &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST)
+                    address = String(cString: hostname)
+                }
+            }
+        }
+        freeifaddrs(ifaddr)
+        return address
+    }
+
+    /// 从 IP 地址提取网段前缀，如 "192.168.5.149" -> "192.168.5."
+    private func localIPPrefix(from ip: String) -> String? {
+        let parts = ip.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 4 else { return nil }
+        return parts[0...2].joined(separator: ".") + "."
+    }
 }
