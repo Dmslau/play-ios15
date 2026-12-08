@@ -80,10 +80,11 @@ final class DownloadSourceSearch: ObservableObject {
     private let firstFoundOnly: Bool
     private var task: Task<Void, Never>?
 
-    init(track: Track, store: CustomSourceStore? = nil, firstFoundOnly: Bool = false) {
+    init(track: Track, store: CustomSourceStore? = nil, firstFoundOnly: Bool = false, targetQuality: AudioQuality? = nil) {
         self.track = track
         self.store = store ?? .shared
         self.firstFoundOnly = firstFoundOnly
+        self.targetQuality = targetQuality
     }
 
     /// Runs the whole search and returns once every source has answered.
