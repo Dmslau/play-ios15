@@ -148,14 +148,14 @@ enum UnblockResolver {
                 // failed, or has had its window.
                for (index, outcome) in outcomes.enumerated() {
                    if case .found(let stream)? = outcome {
-                        let fails = outcomes.enumerated().compactMap { index, outcome in
-                            guard case .failed(let reason)? = outcome else { return nil }
-                            return Failure(source: sources[index].id, reason: reason)
-                        }
-                        result = (ResolvedAudioSource(id: sources[index].id, stream: stream) as ResolvedAudioSource?, fails)
-                        group.cancelAll()
-                        return
-                    }
+                        let fails = outcomes.enumerated().compactMap { idx, oc in
+                            guard case .failed(let reason)? = oc else { return nil }
+                            return Failure(source: sources[idx].id, reason: reason)
+                       }
+                       result = (ResolvedAudioSource(id: sources[index].id, stream: stream) as ResolvedAudioSource?, fails)
+                       group.cancelAll()
+                       return
+                   }
                     if outcome == nil, !takesAny { break }
                 }
                 if !outcomes.contains(where: { $0 == nil }) { break }
