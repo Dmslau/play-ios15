@@ -234,20 +234,20 @@ struct SettingsView: View {
     private func uploadLogsWithFeedback() async {
         guard let urlString = CodaLogger.shared.remoteUploadURL,
               let url = URL(string: urlString) else {
-            uploadMessage = "未配置发送地址，上传失败"
+            uploadMessage = "未配置服务器地址，上传失败"
             uploadAlert = true
             return
         }
 
-        let ok = await CodaLogger.shared.uploadLogs(to: url)
-        if ok {
+        let success = await CodaLogger.shared.uploadLogs(to: url)
+
+        if success {
             uploadMessage = "日志上传成功"
         } else {
-            uploadMessage = "日志上传失败，请检查电脑接收服务是否已开启"
+            uploadMessage = "上传失败，无法连接到服务器"
         }
         uploadAlert = true
     }
-
 #endif
 
 /// 独立的预置订阅链接列表视图，手动展开 10 个链接以避免 SwiftUI ForEach 被误解析为 TableColumn
@@ -285,5 +285,4 @@ private struct PresetSourceLinksSection: View {
         }
         .accessibilityLabel(URL(string: url)?.lastPathComponent ?? url)
     }
-#endif
 }
