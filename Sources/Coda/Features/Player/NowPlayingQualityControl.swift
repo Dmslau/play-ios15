@@ -127,7 +127,6 @@ struct NowPlayingQualityControl: View {
 /// Three flowing strokes identify lossless/high-resolution audio without a disclosure arrow.
 private struct QualityWaveMark: Shape {
     func path(in rect: CGRect) -> Path {
-        var path = Path()
         let width = rect.width * 0.72
         for wave in 0..<3 {
             let offset = CGFloat(wave) * rect.width * 0.14
