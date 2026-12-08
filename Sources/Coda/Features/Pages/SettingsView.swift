@@ -129,6 +129,13 @@ struct SettingsView: View {
             }
             .accessibilityLabel("清空本地日志")
        }
+            Section("第三方音源音质") {
+                Picker("", selection: $settings.autoPreferSourceTargetQuality) {
+                    Text("最低 (128k)").tag(AudioQuality.standard)
+                    Text("最高").tag(AudioQuality.jymaster)
+                }
+                .pickerStyle(.menu)
+            }
 #endif
             #if os(macOS)
             Section("外观") {
