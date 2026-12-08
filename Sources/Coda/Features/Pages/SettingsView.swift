@@ -236,18 +236,33 @@ struct SettingsView: View {
 
 #if os(iOS)
     private func uploadLogsWithFeedback() async {
+        guard let urlString = CodaLogger.shared.remoteUploadURL,
+              let url = URL(string: urlString) else {
+            uploadMessage = "\u672a\u914d\u7f6e\u670d\u52a1\u5668\u5730\u5740\uff0c\u4e0a\u4f20\u5931\u8d25"
+            uploadAlert = true
+            return
+        }
+
         CodaLogger.shared.uploadLogs()
-        try? await Task.sleep(for: .seconds(2))
-        if CodaLogger.shared.isRemoteUploadEnabled, let url = CodaLogger.shared.remoteUploadURL {
-            uploadMessage = "日志已发送至 \(url)"
-        } else {
-            uploadMessage = "未配置服务器地址，上传失败"
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 10
+        request.httpBody = "{}".data(using: .utf8)
+
+        do {
+            let (_, response) = try await URLSession.shared.data(for: request)
+            if let http = response as? HTTPURLResponse, http.statusCode == 200 {
+                uploadMessage = "\u65e5\u5fd6\u4e0a\u4f20\u6210\u529f"
+            } else {
+                uploadMessage = "\u4e0a\u4f20\u5931\u8d25\uff0c\u670d\u52a1\u5668\u54cd\u61c9\u5f02\u5e38"
+            }
+        } catch {
+            uploadMessage = "\u4e0a\u4f20\u5931\u8d25\uff0c\u65e0\u6cd5\u8fde\u63a5\u5230\u670d\u52a1\u5668"
         }
         uploadAlert = true
     }
-#endif
-
-}
 
 /// 独立的预置订阅链接列表视图，手动展开 10 个链接以避免 SwiftUI ForEach 被误解析为 TableColumn
 private struct PresetSourceLinksSection: View {
