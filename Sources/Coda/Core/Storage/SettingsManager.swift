@@ -116,7 +116,6 @@ final class SettingsManager: ObservableObject {
     enum Keys {
         static let quality = "settings.audioQuality"
         static let highestQuality = "settings.alwaysHighestAudioQuality"
-        static let autoPreferSource = "settings.autoPreferSource"
         static let downloadQuality = "settings.downloadQuality"
         static let appearance = "settings.appearance"
         static let showTranslation = "settings.showLyricsTranslation"
@@ -179,10 +178,6 @@ final class SettingsManager: ObservableObject {
 
     /// Use locally stored audio files before resolving a remote source and
     /// retain completed remote playback for future requests.
-    /// Compares the platform's stream with the custom sources whenever a
-    /// song starts, and moves to a custom source that serves a higher tier.
-    @Published var autoPreferSource: Bool {
-        didSet { UserDefaults.standard.set(autoPreferSource, forKey: Keys.autoPreferSource) }
     }
 
     @Published var enableAudioCache: Bool {
@@ -356,7 +351,6 @@ final class SettingsManager: ObservableObject {
         let defaults = UserDefaults.standard
         audioQuality = defaults.string(forKey: Keys.quality).flatMap(AudioQuality.init) ?? .exhigh
         alwaysHighestAudioQuality = defaults.bool(forKey: Keys.highestQuality)
-        autoPreferSource = defaults.bool(forKey: Keys.autoPreferSource)
         downloadQuality = defaults.string(forKey: Keys.downloadQuality).flatMap(DownloadQuality.init) ?? .followPlayback
         enableAudioCache = defaults.object(forKey: Keys.enableAudioCache) as? Bool ?? true
         // A size somebody chose stays chosen; the untouched default becomes automatic.

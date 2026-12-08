@@ -35,7 +35,6 @@ struct PlaybackSourcePicker: View {
                     .padding(.vertical, 2)
                 }
                 Section {
-                    Toggle("播放时自动优选", isOn: $settings.autoPreferSource)
                     Button { if let best { apply(best) } } label: {
                         SourceOptionLabel(title: String(localized: "切换到最佳音源"), detail: bestDescription,
                                           isLoading: isComparing, isAvailable: best != nil && !isPlaying(best))
@@ -43,9 +42,9 @@ struct PlaybackSourcePicker: View {
                     .buttonStyle(.plain)
                     .disabled(best == nil || isComparing || isPlaying(best))
                 } header: {
-                    Text("自动优选")
+                    Text("音源")
                 } footer: {
-                    Text("开启后，每首歌开始播放时比对官方音源与自定义音源，自定义音源能提供更高音质时自动切换；已下载的歌曲不受影响。")
+                    Text("官方音源无法播放时（如 VIP 歌曲），将自动尝试第三方音源；已下载的歌曲不受影响。")
                 }
                 officialSection
                 CustomSourceSections(search: search, bestPin: bestPin, currentPin: currentPin) { pin, _ in
