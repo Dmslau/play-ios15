@@ -177,15 +177,9 @@ final class SettingsManager: ObservableObject {
     static let audioCacheSizeStepMB = 100
 
     /// Use locally stored audio files before resolving a remote source and
-    /// retain completed remote playback for future requests.
-    }
-    @Published var autoHidePlaybackControls: Bool {
-        didSet { UserDefaults.standard.set(autoHidePlaybackControls, forKey: Keys.autoHidePlaybackControls) }
-    }
-
-    @Published var enableAudioCache: Bool {
-        didSet { UserDefaults.standard.set(enableAudioCache, forKey: Keys.enableAudioCache) }
-    }
+        @Published var autoHidePlaybackControls: Bool {
+            didSet { UserDefaults.standard.set(autoHidePlaybackControls, forKey: Keys.autoHidePlaybackControls) }
+        }
 
     /// Size the song cache from the device's free space instead of
     /// `audioCacheSizeMB`; see `AutomaticCacheLimit`.
