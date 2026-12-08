@@ -285,4 +285,5 @@ private struct PresetSourceLinksSection: View {
         }
         .accessibilityLabel(URL(string: url)?.lastPathComponent ?? url)
     }
+#endif
 }
