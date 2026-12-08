@@ -194,9 +194,9 @@ final class DownloadSourceSearch: ObservableObject {
     nonisolated static func tokens(declared: [String], targetQuality: AudioQuality?) -> [String] {
         let known = CustomUnblockSource.tokenOrder.filter(declared.contains)
         let tokens = (known.isEmpty ? CustomUnblockSource.tokenOrder : known).reversed()
-        guard let targetQuality else { return tokens }
+        guard let targetQuality else { return Array(tokens) }
         let targetRank = DownloadSourceSearch.rank(targetQuality)
-        return tokens.filter { DownloadSourceSearch.rank(CustomUnblockSource.quality(token: $0)) <= DownloadSourceSearch.rank(targetQuality) }
+        return tokens.filter { DownloadSourceSearch.rank(CustomSourcePin.quality(token: $0)) <= DownloadSourceSearch.rank(targetQuality) }
     }
 
     private nonisolated static func search(script: (id: String, name: String), query: UnblockQuery, duration: TimeInterval,
