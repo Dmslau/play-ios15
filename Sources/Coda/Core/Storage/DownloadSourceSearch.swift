@@ -191,9 +191,12 @@ final class DownloadSourceSearch: ObservableObject {
 
     /// Every tier the script lists for the platform, highest first; all four
     /// when it lists none.
-    nonisolated static func tokens(declared: [String]) -> [String] {
+    nonisolated static func tokens(declared: [String], targetQuality: AudioQuality?) -> [String] {
         let known = CustomUnblockSource.tokenOrder.filter(declared.contains)
-        return (known.isEmpty ? CustomUnblockSource.tokenOrder : known).reversed()
+        let tokens = (known.isEmpty ? CustomUnblockSource.tokenOrder : known).reversed()
+        guard let targetQuality else { return tokens }
+        let targetRank = DownloadSourceSearch.rank(targetQuality)
+        return tokens.filter { DownloadSourceSearch.rank(CustomUnblockSource.quality(token: $0)) <= DownloadSourceSearch.rank(targetQuality) }
     }
 
     private nonisolated static func search(script: (id: String, name: String), query: UnblockQuery, duration: TimeInterval,
@@ -213,14 +216,14 @@ final class DownloadSourceSearch: ObservableObject {
             return
         }
         await report(.platforms(platforms.map { code in
-            Platform(code: code, rows: tokens(declared: capabilities[code] ?? []).map {
+            Platform(code: code, rows: tokens(declared: capabilities[code] ?? [], targetQuality: targetQuality).map {
                 Row(pin: CustomSourcePin(sourceID: script.id, sourceName: script.name, platform: code, token: $0))
             })
         }))
         await withTaskGroup(of: Void.self) { group in
             for platform in platforms {
                 group.addTask {
-                    let tokens = tokens(declared: capabilities[platform] ?? [])
+                    let tokens = tokens(declared: capabilities[platform] ?? [], targetQuality: targetQuality)
                     let info: [String: Any]
                     do {
                         guard let found = try await CustomUnblockSource.musicInfo(platform: platform, query: query) else {
