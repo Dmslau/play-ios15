@@ -135,12 +135,13 @@ final class DownloadSourceSearch: ObservableObject {
         let scripts = sources.map { (id: $0.id, name: $0.name) }
         let store = store
         let firstFoundOnly = firstFoundOnly
+        let targetQuality = targetQuality
         task = Task { [weak self] in
             await withTaskGroup(of: Void.self) { group in
                 for script in scripts {
                     group.addTask { [weak self] in
                         await Self.search(script: script, query: query, duration: duration, store: store,
-                                          firstFoundOnly: firstFoundOnly) { [weak self] update in
+                                          firstFoundOnly: firstFoundOnly, targetQuality: targetQuality) { [weak self] update in
                             await self?.apply(sourceID: script.id, update)
                         }
                     }
@@ -201,6 +202,7 @@ final class DownloadSourceSearch: ObservableObject {
 
     private nonisolated static func search(script: (id: String, name: String), query: UnblockQuery, duration: TimeInterval,
                                            store: CustomSourceStore, firstFoundOnly: Bool,
+                                           targetQuality: AudioQuality?,
                                            report: @escaping @Sendable (Update) async -> Void) async {
         let runtime: LXScriptRuntime
         let capabilities: LXScriptRuntime.Capabilities
