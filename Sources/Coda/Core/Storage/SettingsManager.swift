@@ -117,6 +117,7 @@ final class SettingsManager: ObservableObject {
         static let quality = "settings.audioQuality"
         static let highestQuality = "settings.alwaysHighestAudioQuality"
         static let autoHidePlaybackControls = "settings.autoHidePlaybackControls"
+        static let autoPreferSourceTargetQuality = "settings.autoPreferSourceTargetQuality"
         static let downloadQuality = "settings.downloadQuality"
         static let appearance = "settings.appearance"
         static let showTranslation = "settings.showLyricsTranslation"
@@ -180,6 +181,13 @@ final class SettingsManager: ObservableObject {
     /// Use locally stored audio files before resolving a remote source and
         @Published var autoHidePlaybackControls: Bool {
             didSet { UserDefaults.standard.set(autoHidePlaybackControls, forKey: Keys.autoHidePlaybackControls) }
+        }
+
+        /// Target quality for auto-switching to third-party sources when
+        /// official source is trial-only (VIP-only track without subscription).
+        /// Lowest quality loads fastest; highest quality sounds best.
+        @Published var autoPreferSourceTargetQuality: AudioQuality {
+            didSet { UserDefaults.standard.set(autoPreferSourceTargetQuality.rawValue, forKey: Keys.autoPreferSourceTargetQuality) }
         }
 
     @Published var enableAudioCache: Bool {

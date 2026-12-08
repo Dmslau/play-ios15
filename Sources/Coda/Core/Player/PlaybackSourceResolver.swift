@@ -125,7 +125,7 @@ enum PlaybackSourceResolver {
             return Resolution(url: url, data: official.data, failure: failure)
         }
         let replacement = await UnblockResolver.resolve(
-            track, quality: SettingsManager.shared.preferredPlaybackQuality,
+            track, quality: SettingsManager.shared.autoPreferSourceTargetQuality,
             excluding: excluded, purpose: purpose)
         failure.sources = replacement.failures
         if let source = replacement.source {

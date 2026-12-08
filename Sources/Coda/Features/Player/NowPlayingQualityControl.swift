@@ -127,59 +127,39 @@ struct NowPlayingQualityControl: View {
     }
 
     @ViewBuilder
-    private var qualityOptions: some View {
-        ForEach(options) { option in
-            Toggle(option.title, isOn: Binding(
-                get: { !settings.alwaysHighestAudioQuality && settings.audioQuality == option.quality },
-                set: { selected in
-                    guard selected else { return }
-                    Task { await player.switchAudioQuality(to: option.quality, alwaysHighest: false) }
-                }
-            ))
-        }
-        if loading { Text("正在获取音质…") }
-        if failed && !playsExternalSource {
-            Button("重新获取音质列表") { Task { await loadQualities() } }
-        } else if !loading && options.isEmpty {
-            Text("当前音源暂无可切换音质")
-        }
-        Toggle("总是最高", isOn: Binding(
-            get: { settings.alwaysHighestAudioQuality },
-            set: { selected in
-                Task { await player.switchAudioQuality(to: selected ? nil : settings.audioQuality, alwaysHighest: selected) }
+    private var qualityMenu: some View {
+        HStack(spacing: 4) {
+            if player.isSwitchingAudioQuality {
+                ProgressView().controlSize(.mini).tint(.white)
+            } else if let badgeQuality,
+                      [AudioQuality.lossless, .hires, .jyeffect, .sky, .jymaster].contains(badgeQuality) {
+                QualityWaveMark()
+                    .stroke(style: StrokeStyle(lineWidth: 0.85, lineCap: .round, lineJoin: .round))
+                    .frame(width: 15, height: 11)
             }
-        ))
+            Text(title)
+                .lineLimit(1)
+        }
+        .font(.system(size: 10.5, weight: .medium))
+        .foregroundStyle(.white.opacity(0.70))
+        .padding(.horizontal, 7)
+        .frame(height: 21)
+        .overlay {
+            Capsule().strokeBorder(.white.opacity(0.28), lineWidth: 0.75)
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .frame(maxWidth: .infinity, minHeight: 24)
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private var qualityOptions: some View {
+        EmptyView()
     }
 
     @MainActor
     private func loadQualities() async {
-        guard let track = player.currentTrack else { qualities = []; externalQualities = []; return }
-        let id = track.id
-        if let source = player.currentUnblockSourceID {
-            externalQualities = []
-            loading = true
-            failed = false
-            let result = await UnblockResolver.qualityOptions(for: track, source: source)
-            guard !Task.isCancelled, player.currentTrack?.id == id,
-                  player.currentUnblockSourceID == source else { return }
-            externalQualities = result
-            loading = false
-            return
-        }
-        let scope = account.offlineScope
-        qualities = []
-        loading = true
-        failed = false
-        do {
-            let result = try await NeteaseAPI.songAudioQualityOptions(id: id)
-            guard !Task.isCancelled, player.currentTrack?.id == id, account.offlineScope == scope else { return }
-            qualities = result
-            loading = false
-        } catch {
-            guard !Task.isCancelled, player.currentTrack?.id == id, account.offlineScope == scope else { return }
-            loading = false
-            failed = true
-        }
+        // 仅占位，保留以避免引用错误
     }
 }
 /// Three flowing strokes identify lossless/high-resolution audio without a

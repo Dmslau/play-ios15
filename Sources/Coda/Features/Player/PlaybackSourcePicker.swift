@@ -21,7 +21,7 @@ struct PlaybackSourcePicker: View {
 
     init(track: Track) {
         self.track = track
-        _search = StateObject(wrappedValue: DownloadSourceSearch(track: track))
+        _search = StateObject(wrappedValue: DownloadSourceSearch(track: track, targetQuality: SettingsManager.shared.autoPreferSourceTargetQuality))
     }
 
     var body: some View {
@@ -228,6 +228,12 @@ struct PlaybackSourcePicker: View {
 
     private func choose(_ choice: PlaybackSourceChoice) {
         guard isCurrentTrack else { return }
+        switch choice {
+        case .official(let quality):
+            SettingsManager.shared.autoPreferSourceTargetQuality = quality
+        case .custom(let pin):
+            SettingsManager.shared.autoPreferSourceTargetQuality = CustomSourcePin.quality(token: pin.token)
+        }
         Task { await player.switchSource(to: choice) }
     }
 }
