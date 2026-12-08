@@ -90,40 +90,6 @@ struct NowPlayingQualityControl: View {
         }
     }
 
-    private var qualityMenu: some View {
-        Menu {
-            qualityOptions
-        } label: {
-            HStack(spacing: 4) {
-                if player.isSwitchingAudioQuality {
-                    ProgressView().controlSize(.mini).tint(.white)
-                } else if let badgeQuality,
-                          [AudioQuality.lossless, .hires, .jyeffect, .sky, .jymaster].contains(badgeQuality) {
-                    QualityWaveMark()
-                        .stroke(style: StrokeStyle(lineWidth: 0.85, lineCap: .round, lineJoin: .round))
-                        .frame(width: 15, height: 11)
-                }
-                Text(title)
-                    .lineLimit(1)
-            }
-            .font(.system(size: 10.5, weight: .medium))
-            .foregroundStyle(.white.opacity(0.70))
-            .padding(.horizontal, 7)
-            .frame(height: 21)
-            .overlay {
-                Capsule().strokeBorder(.white.opacity(0.28), lineWidth: 0.75)
-            }
-            .fixedSize(horizontal: true, vertical: false)
-            .frame(maxWidth: .infinity, minHeight: 24)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(title.isEmpty || player.currentTrack == nil || player.isSwitchingAudioQuality)
-        .accessibilityLabel("当前音质")
-        .accessibilityValue(title)
-        .accessibilityHint("选择当前歌曲音质或总是最高")
-        .accessibilityIdentifier("nowPlayingAudioQuality")
-        .menuOrder(.fixed)
     }
 
     @ViewBuilder
