@@ -150,12 +150,12 @@ enum UnblockResolver {
                 }
                 // The first source in order wins once everything before it
                 // failed, or has had its window.
-                for (index, outcome) in outcomes.enumerated() {
-                    if case .found(let stream)? = outcome {
-                        return (ResolvedAudioSource(id: sources[index].id, stream: stream), failures())
-                    }
-                    if outcome == nil, !takesAny { break }
-                }
+               for (index, outcome) in outcomes.enumerated() {
+                   if case .found(let stream)? = outcome {
+                        return (ResolvedAudioSource(id: sources[index].id, stream: stream) as ResolvedAudioSource?, failures())
+                   }
+                   if outcome == nil, !takesAny { break }
+               }
                if !outcomes.contains(where: { $0 == nil }) { break }
            }
             return (nil as ResolvedAudioSource?, failures())
