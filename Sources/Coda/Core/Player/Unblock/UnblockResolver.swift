@@ -156,11 +156,11 @@ enum UnblockResolver {
                     }
                     if outcome == nil, !takesAny { break }
                 }
-                if !outcomes.contains(where: { $0 == nil }) { break }
-            }
-            return (nil, failures())
-        }
-    }
+               if !outcomes.contains(where: { $0 == nil }) { break }
+           }
+            return (nil as ResolvedAudioSource?, failures())
+       }
+   }
 
     /// One source's answer, with the reason when it has no stream.
     private static func attempt(
