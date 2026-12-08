@@ -365,6 +365,7 @@ final class SettingsManager: ObservableObject {
         enableAudioCache = defaults.object(forKey: Keys.enableAudioCache) as? Bool ?? true
         autoHidePlaybackControls = defaults.bool(forKey: Keys.autoHidePlaybackControls)
         autoPreferSourceTargetQuality = defaults.string(forKey: Keys.autoPreferSourceTargetQuality).flatMap(AudioQuality.init) ?? .standard
+        autoPreferSourceTargetQuality = defaults.string(forKey: Keys.autoPreferSourceTargetQuality).flatMap(AudioQuality.init) ?? .standard
         // A size somebody chose stays chosen; the untouched default becomes automatic.
         audioCacheAutomatic = defaults.object(forKey: Keys.audioCacheAutomatic) as? Bool
             ?? (defaults.object(forKey: Keys.audioCacheSizeMB) as? Int).map { $0 == AudioCache.defaultMaximumSizeMB } ?? true
