@@ -182,6 +182,10 @@ final class SettingsManager: ObservableObject {
             didSet { UserDefaults.standard.set(autoHidePlaybackControls, forKey: Keys.autoHidePlaybackControls) }
         }
 
+    @Published var enableAudioCache: Bool {
+        didSet { UserDefaults.standard.set(enableAudioCache, forKey: Keys.enableAudioCache) }
+    }
+
     /// Size the song cache from the device's free space instead of
     /// `audioCacheSizeMB`; see `AutomaticCacheLimit`.
     @Published var audioCacheAutomatic: Bool {
