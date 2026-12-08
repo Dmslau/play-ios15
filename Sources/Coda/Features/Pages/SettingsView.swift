@@ -7,12 +7,10 @@ struct SettingsView: View {
     @Environment(\.openDestination) private var openDestination
     @StateObject private var storageModel = StorageSpaceModel()
     @State private var pendingStorageDeletion: StorageItem?
-    @State private var automaticCacheLimitMB: Int?
+   @State private var automaticCacheLimitMB: Int?
+   @StateObject private var fileImporter = FilePicker()
     @State private var showsDisclaimer = false
-    @State private var uploadAlert = false
-    @State private var uploadMessage = ""
     @StateObject private var customSourcesPresentation = CustomSourcesPresentation()
-    @StateObject private var fileImporter = FilePicker()
     #if os(iOS)
     /// Edit mode for the whole Form; only the custom-source section turns it on, to reorder.
     @State private var editMode: EditMode = .inactive
@@ -42,11 +40,6 @@ struct SettingsView: View {
         }
         .modifier(MusicAccountsPresenter(presentation: accountsPresentation))
         .modifier(CustomSourcesPresenter(presentation: customSourcesPresentation))
-        .alert("上传结果", isPresented: $uploadAlert) {
-            Button("确定", role: .cancel) {}
-        } message: {
-            Text(uploadMessage)
-        }
     }
 
     private var settingsForm: some View {
@@ -128,36 +121,13 @@ struct SettingsView: View {
             }
            #endif
         #if os(iOS)
-        Section("日志与调试") {
-            HStack {
-                Text("发送地址")
-                Spacer()
-                TextField("http://192.168.x.x:8080/logs", text: Binding(
-                    get: { CodaLogger.shared.remoteUploadURL ?? "" },
-                    set: { CodaLogger.shared.remoteUploadURL = $0.isEmpty ? nil : $0 }
-                ))
-                .textFieldStyle(.roundedBorder)
-                .frame(maxWidth: 260)
-                .autocapitalization(.none)
-                .disableAutocorrection(true)
-            }
-            Button {
-                Task {
-                    await uploadLogsWithFeedback()
-                }
-            } label: {
-                Label("立即发送", systemImage: "arrow.up.circle")
-            }
-            .accessibilityLabel("立即发送日志")
-
+       Section("日志与调试") {
             Button {
                 CodaLogger.shared.clearLogs()
-                uploadMessage = "日志已清空"
-                uploadAlert = true
             } label: {
                 Label("清空日志", systemImage: "trash")
             }
-           .accessibilityLabel("清空本地日志")
+            .accessibilityLabel("清空本地日志")
        }
 #endif
        #if os(iOS)
@@ -231,23 +201,6 @@ struct SettingsView: View {
     }
 
 #if os(iOS)
-    private func uploadLogsWithFeedback() async {
-        guard let urlString = CodaLogger.shared.remoteUploadURL,
-              let url = URL(string: urlString) else {
-            uploadMessage = "未配置服务器地址，上传失败"
-            uploadAlert = true
-            return
-        }
-
-        let success = await CodaLogger.shared.uploadLogs(to: url)
-
-        if success {
-            uploadMessage = "日志上传成功"
-        } else {
-            uploadMessage = "上传失败，无法连接到服务器"
-        }
-       uploadAlert = true
-   }
 #endif
 
 }  // Close SettingsView
@@ -288,3 +241,4 @@ private struct PresetSourceLinksSection: View {
         .accessibilityLabel(URL(string: url)?.lastPathComponent ?? url)
     }
 }
+

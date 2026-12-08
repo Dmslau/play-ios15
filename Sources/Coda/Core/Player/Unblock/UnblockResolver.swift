@@ -148,7 +148,8 @@ enum UnblockResolver {
                 // failed, or has had its window.
                for (index, outcome) in outcomes.enumerated() {
                    if case .found(let stream)? = outcome {
-                        let fails = outcomes.enumerated().compactMap { idx, oc in
+                        let fails = outcomes.enumerated().compactMap { element -> Failure? in
+                            let (idx, oc) = element
                             guard case .failed(let reason)? = oc else { return nil }
                             return Failure(source: sources[idx].id, reason: reason)
                        }
