@@ -34,18 +34,6 @@ struct PlaybackSourcePicker: View {
                     }
                     .padding(.vertical, 2)
                 }
-                Section {
-                    Button { if let best { apply(best) } } label: {
-                        SourceOptionLabel(title: String(localized: "切换到最佳音源"), detail: bestDescription,
-                                          isLoading: isComparing, isAvailable: best != nil && !isPlaying(best))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(best == nil || isComparing || isPlaying(best))
-                } header: {
-                    Text("音源")
-                } footer: {
-                    Text("官方音源无法播放时（如 VIP 歌曲），将自动尝试第三方音源；已下载的歌曲不受影响。")
-                }
                 officialSection
                 CustomSourceSections(search: search, bestPin: bestPin, currentPin: currentPin) { pin, _ in
                     choose(.custom(pin))

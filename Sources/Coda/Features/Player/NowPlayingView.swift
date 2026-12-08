@@ -1711,8 +1711,22 @@ struct NowPlayingTrackMoreMenu: View {
             lyricsTimingControls
         }
 
-        Divider()
-        TrackDownloadActions(track: track, showsIcons: true)
+       Divider()
+        playbackSourceButton
+       TrackDownloadActions(track: track, showsIcons: true)
+    }
+
+    private var playbackSourceButton: some View {
+        Button {
+            #if os(macOS)
+            showsMorePopover = false
+            #endif
+            MeteredDownloadCenter.shared.playbackSourceRequest = DownloadSourceRequest(track: track)
+        } label: {
+            Label("音源优选", systemImage: "slider.horizontal.3")
+        }
+        .disabled(player.currentTrack?.id != track.id)
+        .accessibilityIdentifier("playbackSourcePicker")
     }
 
     @ViewBuilder
