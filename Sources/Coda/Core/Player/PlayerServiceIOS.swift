@@ -1391,11 +1391,8 @@ final class PlayerService: ObservableObject {
                return
            }
            guard generation == resolveGeneration else { return }
-            // 第三方音源全部失败时，静默处理：不弹错误提示，不跳下一首。
-            // 若官方返回了试听片段，尝试播放试听片段；否则保持当前状态。
-            if let trialURL = answer.data?.url.flatMap({ track.playbackURL($0) }) {
-                _ = await loadResolvedURL(track, url: trialURL, durationMS: answer.data?.time, generation: generation, resumeAt: resumeAt)
-            }
+           // 第三方音源全部失败时，静默处理：不弹错误提示，不跳下一首。
+           // 若官方返回了试听片段，尝试播放试听片段；否则保持当前状态。
             return
         }
         let data = resolution.data
