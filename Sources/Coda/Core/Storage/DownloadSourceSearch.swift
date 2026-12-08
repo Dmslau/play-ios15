@@ -79,6 +79,7 @@ final class DownloadSourceSearch: ObservableObject {
     /// enough to learn the best a source offers, at a fraction of the requests.
     private let firstFoundOnly: Bool
     private var task: Task<Void, Never>?
+    var targetQuality: AudioQuality?
 
     init(track: Track, store: CustomSourceStore? = nil, firstFoundOnly: Bool = false, targetQuality: AudioQuality? = nil) {
         self.track = track
