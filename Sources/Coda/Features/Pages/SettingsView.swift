@@ -128,9 +128,9 @@ struct SettingsView: View {
             }
            #endif
         #if os(iOS)
-        Section(""日志与调试"") {
+        Section("日志与调试") {
             HStack {
-                Text(""发送地址"")
+                Text("发送地址")
                 Spacer()
                 TextField("http://192.168.x.x:8080/logs", text: Binding(
                     get: { CodaLogger.shared.remoteUploadURL ?? "" },
@@ -146,21 +146,22 @@ struct SettingsView: View {
                     await uploadLogsWithFeedback()
                 }
             } label: {
-                Label(""立即发送"", systemImage: "arrow.up.circle")
+                Label("立即发送", systemImage: "arrow.up.circle")
             }
-            .accessibilityLabel(""立即发送日志"")
+            .accessibilityLabel("立即发送日志")
 
             Button {
                 CodaLogger.shared.clearLogs()
-                uploadMessage = ""日志已清空""
+                uploadMessage = "日志已清空"
                 uploadAlert = true
             } label: {
-                Label(""清空日志"", systemImage: "trash")
+                Label("清空日志", systemImage: "trash")
             }
-            .accessibilityLabel(""清空本地日志"")
-        }
-        #if os(iOS)
-        Section("音源自动切换") {
+           .accessibilityLabel("清空本地日志")
+       }
+#endif
+       #if os(iOS)
+       Section("音源自动切换") {
                 Toggle("VIP 试听自动切第三方", isOn: .constant(true))
                 Picker("第三方音源音质", selection: $settings.autoPreferSourceTargetQuality) {
                     Text("最低 (128k)").tag(AudioQuality.standard)
@@ -233,7 +234,7 @@ struct SettingsView: View {
     private func uploadLogsWithFeedback() async {
         guard let urlString = CodaLogger.shared.remoteUploadURL,
               let url = URL(string: urlString) else {
-            uploadMessage = "\u672a\u914d\u7f6e\u670d\u52a1\u5668\u5730\u5740\uff0c\u4e0a\u4f20\u5931\u8d25"
+            uploadMessage = "未配置服务器地址，上传失败"
             uploadAlert = true
             return
         }
@@ -245,8 +246,8 @@ struct SettingsView: View {
         } else {
             uploadMessage = "上传失败，无法连接到服务器"
         }
-        uploadAlert = true
-    }
+       uploadAlert = true
+   }
 #endif
 
 }  // Close SettingsView
