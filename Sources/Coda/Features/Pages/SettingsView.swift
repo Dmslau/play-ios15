@@ -234,6 +234,19 @@ struct SettingsView: View {
         }
     }
 
+#if os(iOS)
+    private func uploadLogsWithFeedback() async {
+        CodaLogger.shared.uploadLogs()
+        try? await Task.sleep(for: .seconds(2))
+        if CodaLogger.shared.isRemoteUploadEnabled, let url = CodaLogger.shared.remoteUploadURL {
+            uploadMessage = "日志已发送至 \(url)"
+        } else {
+            uploadMessage = "未配置服务器地址，上传失败"
+        }
+        uploadAlert = true
+    }
+#endif
+
 }
 
 /// 独立的预置订阅链接列表视图，手动展开 10 个链接以避免 SwiftUI ForEach 被误解析为 TableColumn
