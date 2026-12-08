@@ -1382,16 +1382,20 @@ final class PlayerService: ObservableObject {
         // The same chain for every platform: its own stream, then imported
         // sources and the other platforms, then the cache or a preview.
         guard let resolution = await openResolvedSource(track, official: answer, generation: generation, resumeAt: resumeAt) else { return }
-        guard let url = resolution.url else {
-            if cacheEnabled, await loadFallbackCache(
-                for: track,
-                generation: generation,
-                resumeAt: resumeAt
-            ) {
-                return
+       guard let url = resolution.url else {
+           if cacheEnabled, await loadFallbackCache(
+               for: track,
+               generation: generation,
+               resumeAt: resumeAt
+           ) {
+               return
+           }
+           guard generation == resolveGeneration else { return }
+            // 第三方音源全部失败时，静默处理：不弹错误提示，不跳下一首。
+            // 若官方返回了试听片段，尝试播放试听片段；否则保持当前状态。
+            if let trialURL = answer.data?.url.flatMap({ track.playbackURL($0) }) {
+                _ = await loadResolvedURL(track, url: trialURL, durationMS: answer.data?.time, generation: generation, resumeAt: resumeAt)
             }
-            guard generation == resolveGeneration else { return }
-            handleUnplayable(track)
             return
         }
         let data = resolution.data
@@ -1418,11 +1422,10 @@ final class PlayerService: ObservableObject {
     ) async -> PlaybackSourceResolver.Resolution? {
         while true {
             guard generation == resolveGeneration, !requiresActivePlayback || isPlaying else { return nil }
-            let resolution = await PlaybackSourceResolver.resolve(track, official: official, excluding: attemptedUnblockSources)
-            guard generation == resolveGeneration, !requiresActivePlayback || isPlaying else { return nil }
-            attemptedUnblockSources.formUnion(resolution.attemptedSources)
-            noteFailure(resolution.failure)
-            guard let unblocked = resolution.unblock else { return resolution }
+       let resolution = await PlaybackSourceResolver.resolve(track, official: official, excluding: attemptedUnblockSources)
+           guard generation == resolveGeneration, !requiresActivePlayback || isPlaying else { return nil }
+           attemptedUnblockSources.formUnion(resolution.attemptedSources)
+           guard let unblocked = resolution.unblock else { return resolution }
 
             currentUnblockSourceID = unblocked.id
             unblockSource = unblocked.displayName

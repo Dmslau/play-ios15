@@ -29,13 +29,14 @@ enum UnblockResolver {
         var failures: [Failure] = []
     }
 
-    static let sourceTimeout: TimeInterval = 10
+
+    static let sourceTimeout: TimeInterval = 5
     /// Imported scripts load, search and call their own servers in turn.
-    static let importedTimeout: TimeInterval = 25
+    static let importedTimeout: TimeInterval = 8
     /// How long a preferred source may keep a ready, less preferred one waiting.
-    static let preferenceWindow: TimeInterval = 12
+    static let preferenceWindow: TimeInterval = 3
     /// Qishui runs after the others and needs time to fetch and decrypt.
-    static let qishuiTimeout: TimeInterval = 20
+    static let qishuiTimeout: TimeInterval = 10
 
     private static let log = Logger(subsystem: "wow.caicai.coda", category: "audio-source")
     private static let parallelSources: [any UnblockSource] = [
@@ -315,3 +316,5 @@ actor UnblockFailureMemory {
         misses.removeAll()
     }
 }
+
+
