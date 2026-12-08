@@ -161,7 +161,7 @@ public final class CodaLogger {
         }
     }
 
-    private func sendLogs(_ logs: [LogEntry], to url: URL) async {
+    private func sendLogs(_ logs: [LogEntry], to url: URL) async -> Bool {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -187,16 +187,17 @@ public final class CodaLogger {
 
         do {
             let (_, response) = try await URLSession.shared.data(for: request)
-            if let http = response as? HTTPURLResponse, http.statusCode == 200 {
-                return
-            }
-        } catch {
-        }
+           if let http = response as? HTTPURLResponse, http.statusCode == 200 {
+                return true
+           }
+       } catch {
+       }
 
-        queue.async { [weak self] in
-            self?.pendingLogs.insert(contentsOf: logs, at: 0)
-        }
-    }
+       queue.async { [weak self] in
+           self?.pendingLogs.insert(contentsOf: logs, at: 0)
+       }
+        return false
+   }
 
     private func sanitize(_ message: String) -> String {
         var result = message
