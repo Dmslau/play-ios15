@@ -30,9 +30,9 @@ enum UnblockResolver {
     }
 
 
-    static let sourceTimeout: TimeInterval = 5
+    static let sourceTimeout: TimeInterval = 10
     /// Imported scripts load, search and call their own servers in turn.
-    static let importedTimeout: TimeInterval = 8
+    static let importedTimeout: TimeInterval = 10
     /// How long a preferred source may keep a ready, less preferred one waiting.
     /// Qishui runs after the others and needs time to fetch and decrypt.
     static let qishuiTimeout: TimeInterval = 10

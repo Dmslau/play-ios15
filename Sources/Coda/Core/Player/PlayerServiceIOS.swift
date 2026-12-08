@@ -248,6 +248,10 @@ final class PlayerService: ObservableObject {
     private var lyricsLoad: (trackID: Int, generation: Int, requestID: UUID, task: Task<Void, Never>)?
     private var consecutiveFailures = 0
     private var attemptedUnblockSources: Set<AudioSourceID> = []
+    /// 预判队列：提前查询下一首的音源，避免切歌等待
+    private var prefetchTask: Task<Void, Never>?
+    /// 已预判的 track ID -> 音源 URL
+    private var prefetchedURL: [Int: URL] = [:]
     /// Why the current track's sources failed so far, for the final message.
     private var playbackFailure: PlaybackFailure?
     /// The unblock loop owns failures of the stream it is opening.
@@ -1264,6 +1268,13 @@ final class PlayerService: ObservableObject {
         AudioSpectrum.shared.beginPreparing()
         resolveGeneration += 1
         let generation = resolveGeneration
+
+        // 预判下一首：当前曲播放期间，提前查询下一首音源，切歌时直接用
+        prefetchTask?.cancel()
+        prefetchTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.prefetchNextTrack()
+        }
         if advancingAfterFailure {
             advancingAfterFailure = false
         } else {
@@ -1304,6 +1315,14 @@ final class PlayerService: ObservableObject {
         // Resolve the real highest tier before choosing a local cache key. A
         // lower-tier prefetch must never silently override "always highest".
         // Qishui decrypts a whole file per request, so it is asked only once nothing local plays.
+        // 优先使用预判缓存的音源
+        if let cachedURL = prefetchedURL[track.id] {
+            prefetchedURL.removeValue(forKey: track.id)
+            servedQuality = settings.preferredPlaybackQuality.rawValue
+            _ = await loadResolvedURL(track, url: cachedURL, durationMS: nil, generation: generation, resumeAt: resumeAt)
+            return
+        }
+
         var official: PlaybackSourceResolver.Official?
         if settings.alwaysHighestAudioQuality, networkState.connected, track.platformSong?.source != .qishui {
             official = await PlaybackSourceResolver.official(track)
@@ -1417,13 +1436,26 @@ final class PlayerService: ObservableObject {
         requiresActivePlayback: Bool = false,
         resumeAt: TimeInterval = 0
     ) async -> PlaybackSourceResolver.Resolution? {
+        var retryCount = 0
+        let maxRetries = 3
         while true {
             guard generation == resolveGeneration, !requiresActivePlayback || isPlaying else { return nil }
        let resolution = await PlaybackSourceResolver.resolve(track, official: official, excluding: attemptedUnblockSources)
            guard generation == resolveGeneration, !requiresActivePlayback || isPlaying else { return nil }
            attemptedUnblockSources.formUnion(resolution.attemptedSources)
-           guard let unblocked = resolution.unblock else { return resolution }
-
+            guard let unblocked = resolution.unblock else {
+                // 第三方全部失败，重试全部重新查询
+                retryCount += 1
+                if retryCount <= maxRetries {
+                    attemptedUnblockSources.removeAll()
+                    continue
+                }
+                // 第三方都失败且已重试完毕：不返回官方试听片段
+                if resolution.data?.freeTrialInfo != nil {
+                    return nil
+                }
+                return resolution
+            }
             currentUnblockSourceID = unblocked.id
             unblockSource = unblocked.displayName
             externalQualityTitle = unblocked.title
@@ -1451,7 +1483,29 @@ final class PlayerService: ObservableObject {
         }
     }
 
-    /// Keeps the first answer of each source: a later pass excludes the ones already tried.
+    /// 预判下一首音源：当前曲快播完前，提前查询下一首的音源URL，缓存后切歌时直接使用
+    private func prefetchNextTrack() async {
+        // 确定下一首 track
+        let nextTrack: Track?
+        if !playNextList.isEmpty {
+            nextTrack = playNextList.first!
+        } else if !activeQueue.isEmpty, currentIndex >= 0 {
+            let nextIdx = currentIndex + 1
+            nextTrack = nextIdx < activeQueue.count ? activeQueue[nextIdx] : nil
+        } else {
+            nextTrack = nil
+        }
+        guard let track = nextTrack else { return }
+        
+        // 如果已经缓存过，跳过
+        guard prefetchedURL[track.id] == nil else { return }
+        
+        // 预查询第三方音源（不播放，只拿URL）
+        let resolution = await PlaybackSourceResolver.resolve(track, official: nil, excluding: [], purpose: .prefetch)
+        if let unblocked = resolution.unblock {
+            prefetchedURL[track.id] = unblocked.url
+        }
+    }
     private func noteFailure(_ failure: PlaybackFailure) {
         guard let previous = playbackFailure else { playbackFailure = failure; return }
         var merged = PlaybackFailure(platform: previous.platform, official: failure.official ?? previous.official,

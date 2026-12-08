@@ -130,16 +130,6 @@ struct SettingsView: View {
             .accessibilityLabel("清空本地日志")
        }
 #endif
-       #if os(iOS)
-       Section("音源自动切换") {
-                Toggle("VIP 试听自动切第三方", isOn: .constant(true))
-                Picker("第三方音源音质", selection: $settings.autoPreferSourceTargetQuality) {
-                    Text("最低 (128k)").tag(AudioQuality.standard)
-                    Text("最高").tag(AudioQuality.jymaster)
-                }
-                .pickerStyle(.menu)
-            }
-            #endif
             #if os(macOS)
             Section("外观") {
                 Picker("主题", selection: $settings.appearance) {
