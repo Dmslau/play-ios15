@@ -76,7 +76,7 @@ struct NowPlayingQualityControl: View {
             return options.sorted { (AudioQuality.allCases.firstIndex(of: $0.quality) ?? 0) < (AudioQuality.allCases.firstIndex(of: $1.quality) ?? 0) }
         }
         return AudioQualityOption.unified(qualities)
-    }
+    end
 
     var body: some View {
         Group {
@@ -124,9 +124,11 @@ struct NowPlayingQualityControl: View {
     }
 }
 
-/// Three flowing strokes identify lossless/high-resolution audio without a disclosure arrow.
+/// Three flowing strokes identify lossless/high-resolution audio without a
+/// disclosure arrow. The mark remains crisp at the compact badge size.
 private struct QualityWaveMark: Shape {
     func path(in rect: CGRect) -> Path {
+        var path = Path()
         let width = rect.width * 0.72
         for wave in 0..<3 {
             let offset = CGFloat(wave) * rect.width * 0.14
@@ -142,3 +144,4 @@ private struct QualityWaveMark: Shape {
         return path
     }
 }
+
