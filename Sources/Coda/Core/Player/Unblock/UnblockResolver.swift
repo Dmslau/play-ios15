@@ -122,6 +122,8 @@ enum UnblockResolver {
     ) async -> (ResolvedAudioSource?, [Failure]) {
         sourceLog.info("UnblockResolver.race开始 source数量=\(sources.count) 质量=\(quality.rawValue) 平台=\(query.origin.rawValue) 歌曲ID=\(query.neteaseID?.description ?? "nil")")
 
+        var result: (ResolvedAudioSource?, [Failure])?
+
         await withTaskGroup(of: Event.self) { group in
             for (index, source) in sources.enumerated() {
                 let timeout = source.id.isImported ? importedTimeout : sourceTimeout
@@ -137,12 +139,6 @@ enum UnblockResolver {
 
             var outcomes: [Outcome?] = Array(repeating: nil, count: sources.count)
             var takesAny = false
-            func failures() -> [Failure] {
-                outcomes.enumerated().compactMap { index, outcome in
-                    guard case .failed(let reason)? = outcome else { return nil }
-                    return Failure(source: sources[index].id, reason: reason)
-                }
-            }
             for await event in group {
                 switch event {
                 case .finished(let index, let outcome): outcomes[index] = outcome
@@ -152,15 +148,21 @@ enum UnblockResolver {
                 // failed, or has had its window.
                for (index, outcome) in outcomes.enumerated() {
                    if case .found(let stream)? = outcome {
-                        return (ResolvedAudioSource(id: sources[index].id, stream: stream) as ResolvedAudioSource?, failures())
-                   }
-                   if outcome == nil, !takesAny { break }
-               }
-               if !outcomes.contains(where: { $0 == nil }) { break }
-           }
-            return (nil as ResolvedAudioSource?, failures())
-       }
-   }
+                        let fails = outcomes.enumerated().compactMap { index, outcome in
+                            guard case .failed(let reason)? = outcome else { return nil }
+                            return Failure(source: sources[index].id, reason: reason)
+                        }
+                        result = (ResolvedAudioSource(id: sources[index].id, stream: stream) as ResolvedAudioSource?, fails)
+                        group.cancelAll()
+                        return
+                    }
+                    if outcome == nil, !takesAny { break }
+                }
+                if !outcomes.contains(where: { $0 == nil }) { break }
+            }
+        }
+        return result ?? (nil, [])
+    }
 
     /// One source's answer, with the reason when it has no stream.
     private static func attempt(
