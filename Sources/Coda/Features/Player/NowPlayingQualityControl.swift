@@ -127,7 +127,6 @@ struct NowPlayingQualityControl: View {
     private func loadQualities() async {
         // 仅占位，保留以避免引用错误
     }
-}
 /// Three flowing strokes identify lossless/high-resolution audio without a
 /// disclosure arrow. The mark remains crisp at the compact badge size.
 private struct QualityWaveMark: Shape {
