@@ -128,22 +128,9 @@ struct SettingsView: View {
             }
            #endif
         #if os(iOS)
-        Section("日志与调试") {
-            Toggle(isOn: Binding(
-                get: { CodaLogger.shared.isRemoteUploadEnabled },
-                set: { CodaLogger.shared.isRemoteUploadEnabled = $0 }
-            )) {
-                VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                    Text("远程上传日志")
-                    Text("将运行日志上传到电脑上的局域网日志接收服务")
-                        .font(Theme.Typography.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-           .accessibilityLabel("远程上传日志")
-
+        Section("' + bytes([0xe6, 0x97, 0xa5, 0xe5, 0xbf, 0x97, 0xe4, 0xb8, 0x8e, 0xe8, 0xb0, 0x83, 0xe8, 0xaf, 0x95]) + b'") {
             HStack {
-                Text("服务器地址")
+                Text("' + bytes([0xe5, 0x53, 0xf0, 0xe5, 0x9c, 0xb0]) + b'")
                 Spacer()
                 TextField("http://192.168.x.x:8080/logs", text: Binding(
                     get: { CodaLogger.shared.remoteUploadURL ?? "" },
@@ -159,11 +146,19 @@ struct SettingsView: View {
                     await uploadLogsWithFeedback()
                 }
             } label: {
-                Label("立即上传", systemImage: "arrow.up.circle")
+                Label("' + bytes([0xe7, 0xac, 0xac, 0xe5, 0x88, 0xb6, 0xe7, 0x94, 0x9f]) + b'", systemImage: "arrow.up.circle")
             }
-            .accessibilityLabel("立即上传日志")
+            .accessibilityLabel("' + bytes([0xe7, 0xac, 0xac, 0xe5, 0x88, 0xb6, 0xe6, 0x97, 0xa5, 0xe5, 0xbf, 0x97]) + b'")
+
+            Button {
+                CodaLogger.shared.clearLogs()
+                uploadMessage = "' + bytes([0xe6, 0x97, 0xa5, 0xe5, 0xbf, 0x97, 0xe5, 0xbe, 0xae, 0xe5, 0x8a, 0xa0]) + b'"
+                uploadAlert = true
+            } label: {
+                Label("' + bytes([0xe6,0xb8,0x85,0xe7,0x90,0x86]) + b'", systemImage: "trash")
+            }
+            .accessibilityLabel("' + bytes([0xe6,0xb8,0x85,0xe7,0x90,0x86,0xe6,0x9c,0xac,0xe5,0x91,0xbd,0xe6,0x97,0xa5,0xe5,0xbf,0x97]) + b'")
         }
-        #endif
         #if os(iOS)
         Section("音源自动切换") {
                 Toggle("VIP 试听自动切第三方", isOn: .constant(true))
