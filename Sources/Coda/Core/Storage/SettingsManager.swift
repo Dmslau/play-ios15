@@ -179,6 +179,9 @@ final class SettingsManager: ObservableObject {
     /// Use locally stored audio files before resolving a remote source and
     /// retain completed remote playback for future requests.
     }
+    @Published var autoHidePlaybackControls: Bool {
+        didSet { UserDefaults.standard.set(autoHidePlaybackControls, forKey: Keys.autoHidePlaybackControls) }
+    }
 
     @Published var enableAudioCache: Bool {
         didSet { UserDefaults.standard.set(enableAudioCache, forKey: Keys.enableAudioCache) }
