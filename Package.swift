@@ -42,16 +42,18 @@ let package = Package(
         .executable(name: "Coda", targets: ["CodaLauncher"]),
         .library(name: "CodaCore", targets: ["CodaCore"]),
     ],
-    dependencies: [
-        .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.9.5"),
-    ],
-    targets: [
-        .target(
-            name: "CodaCore",
-            dependencies: [
-                .product(name: "Sparkle", package: "Sparkle", condition: .when(platforms: [.macOS])),
-                .target(name: "CodaObjC", condition: .when(platforms: [.macOS])),
-            ],
+   dependencies: [
+       .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.9.5"),
+        .package(url: "https://github.com/weichsel/ZIPFoundation", from: "0.9.0"),
+   ],
+   targets: [
+       .target(
+           name: "CodaCore",
+           dependencies: [
+               .product(name: "Sparkle", package: "Sparkle", condition: .when(platforms: [.macOS])),
+                .product(name: "ZIPFoundation", package: "ZIPFoundation"),
+               .target(name: "CodaObjC", condition: .when(platforms: [.macOS])),
+           ],
             path: "Sources/Coda",
             exclude: ["Resources"],
             resources: [.copy("Features/Home/QishuiModeIcons"), .copy("Core/API/QishuiVerificationAssets")],

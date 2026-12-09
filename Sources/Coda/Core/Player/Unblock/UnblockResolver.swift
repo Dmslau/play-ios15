@@ -2,7 +2,7 @@ import Foundation
 import os.log
 
 /// 音源解析决策日志，用于远程调试 VIP/试听片段切换问题。
-private let sourceLog = CodaLogger.shared
+private let sourceLog = Logger(subsystem: "wow.caicai.coda", category: "unblock-resolver")
 
 /// Finds a full-length stream for a track its own platform will not play:
 /// the user's imported sources first, then the other platforms in the

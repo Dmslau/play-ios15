@@ -8,6 +8,7 @@
 import Combine
 import AVFoundation
 import Foundation
+import os.log
 
 enum RepeatMode: String, CaseIterable {
     case off, all, one
@@ -20,6 +21,8 @@ enum RepeatMode: String, CaseIterable {
         }
     }
 }
+
+private let sourceLog = Logger(subsystem: "wow.caicai.coda", category: "player-service")
 
 /// Where playback started from — listed under "Recently Played" in the Dock
 /// menu, where picking one reloads it and starts playing again.
@@ -1540,7 +1543,7 @@ final class PlayerService: ObservableObject {
         let data = resolution.data
         let unblock = resolution.unblock
         let attempted = resolution.attemptedSources
-        CodaLogger.shared.info("PlayerService.resolveSource trackId=\(track.id) url=\(resolution.url?.absoluteString ?? "nil") level=\(data?.resolvedAudioQuality?.rawValue ?? data?.level ?? unblock?.quality?.rawValue ?? "nil") isTrial=\(resolution.isTrial) unblockSource=\(resolution.unblock?.id.rawValue ?? "nil")")
+        sourceLog.info("PlayerService.resolveSource trackId=\(track.id) url=\(resolution.url?.absoluteString ?? "nil") level=\(data?.resolvedAudioQuality?.rawValue ?? data?.level ?? unblock?.quality?.rawValue ?? "nil") isTrial=\(resolution.isTrial) unblockSource=\(resolution.unblock?.id.rawValue ?? "nil")")
         guard let url = resolution.url else { return nil }
         let level = data?.resolvedAudioQuality?.rawValue ?? data?.level ?? unblock?.quality?.rawValue
         let ext = url.pathExtension.isEmpty ? "mp3" : url.pathExtension.lowercased()
@@ -1701,7 +1704,7 @@ final class PlayerService: ObservableObject {
        guard let resolved else {
            // Nothing online plays it: any cached copy, whatever its tier,
            // beats a skip.
-            CodaLogger.shared.warning("PlayerService.resolveAndLoad 无可用音源 trackId=\(track.id) 已尝试源=\(attemptedUnblockSources.map { $0.rawValue }.joined(separator: ","))")
+            sourceLog.warning("PlayerService.resolveAndLoad 无可用音源 trackId=\(track.id) 已尝试源=\(attemptedUnblockSources.map { $0.rawValue }.joined(separator: ","))")
            if let cached = await cachedSource(for: track, anyQuality: true) {
                 guard generation == resolveGeneration else { return }
                 if await playCached(cached, for: track, generation: generation, resumeAt: resumeAt) { return }
@@ -1736,7 +1739,7 @@ final class PlayerService: ObservableObject {
             + (resolved.unblockSource.map { "unblock=\($0.id.rawValue) " } ?? "")
            + (resolved.isTrial ? "trial " : ""))
        scheduleAudioUnitReadback()
-        CodaLogger.shared.info("PlayerService.resolveAndLoad 播放音源 trackId=\(track.id) name=\(track.name) level=\(resolved.level ?? "nil") isTrial=\(resolved.isTrial) source=\(resolved.unblockSource?.id.rawValue ?? "official") 来源=\(resolved.unblockSource?.displayName ?? "官方音源")")
+        sourceLog.info("PlayerService.resolveAndLoad 播放音源 trackId=\(track.id) name=\(track.name) level=\(resolved.level ?? "nil") isTrial=\(resolved.isTrial) source=\(resolved.unblockSource?.id.rawValue ?? "official") 来源=\(resolved.unblockSource?.displayName ?? "官方音源")")
        unblockSource = resolved.unblockSource?.displayName
        externalQualityTitle = resolved.unblockSource?.title
        currentUnblockSourceID = resolved.unblockSource?.id

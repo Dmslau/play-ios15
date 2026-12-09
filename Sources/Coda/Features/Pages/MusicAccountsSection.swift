@@ -138,9 +138,7 @@ struct MusicAccountsSection: View {
                 .disabled(manager.isSwitching)
             }
             if manager.isSwitching { ProgressView("正在更新账号…") }
-        } footer: {
-            Text("轻点卡片启用或关闭平台：已登录的平台聚合歌单与首页推荐，未登录的平台以游客身份聚合推荐与探索；搜索始终包含全部平台，无需登录。平台顺序决定首页卡片和音乐库歌单的顺序；播放歌曲时优先使用排在前面、有这首歌的平台。\(Self.reorderHint)每个平台同时启用一个账号，\(Self.menuHint)可移除账号。")
-        }
+        } 
     }
 
     #if os(iOS)

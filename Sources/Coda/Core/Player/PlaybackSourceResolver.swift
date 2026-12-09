@@ -1,7 +1,8 @@
 import Foundation
+import os.log
 
 /// 音源解析决策日志，用于远程调试 VIP/试听片段切换问题。
-private let sourceLog = CodaLogger.shared
+private let sourceLog = Logger(subsystem: "wow.caicai.coda", category: "playback-source-resolver")
 
 /// Why a track cannot play, in words the listener can act on.
 struct PlaybackFailure: Equatable, Sendable {

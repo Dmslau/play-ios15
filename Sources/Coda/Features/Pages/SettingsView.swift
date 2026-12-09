@@ -49,37 +49,10 @@ struct SettingsView: View {
             AutoMixSettingsSection()
             #endif
             CustomSourcesSection(presentation: customSourcesPresentation)
-            #if os(iOS)
-            Section("自定义音源自动更新") {
-                Button {
-                    _ = Task {
-                        await CustomSourceStore.shared.updateNow()
-                    }
-                } label: {
-                    VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                        Text("立即更新音源")
-                        Text("从所有已订阅的固定链接重新拉取最新脚本")
-                            .font(Theme.Typography.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .accessibilityLabel("立即更新音源")
-
-                if let last = CustomSourceStore.shared.lastUpdateDate {
-                    HStack {
-                        Text("上次更新")
-                        Spacer()
-                        Text(last.formatted(date: .abbreviated, time: .shortened))
-                            .font(Theme.Typography.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
+                        #if os(iOS)
+            GitHubRepoSubscriptionSection(presentation: customSourcesPresentation)
             #endif
-            #if os(iOS)
-            PresetSourceLinksSection()
-            #endif
-            #if os(iOS)
+                        #if os(iOS)
             Section("杂项") {
                 Picker("主题", selection: $settings.appearance) {
                     ForEach(AppAppearance.allCases) { appearance in
@@ -119,32 +92,24 @@ struct SettingsView: View {
                     .accessibilityHint("开启系统竖排方向锁定时也可切换")
                 }
             }
-           #endif
-        #if os(iOS)
-       Section("日志与调试") {
-            Button {
-                CodaLogger.shared.clearLogs()
-            } label: {
-                Label("清空日志", systemImage: "trash")
-            }
-            .accessibilityLabel("清空本地日志")
-       }
-            Section("第三方音源音质") {
-                Picker("", selection: $settings.autoPreferSourceTargetQuality) {
-                    Text("最低 (128k)").tag(AudioQuality.standard)
-                    Text("最高").tag(AudioQuality.jymaster)
-                }
-                .pickerStyle(.menu)
-                Text("第三方音源查询不稳定，音质选择不是百分百命中，以实际播放为准")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+          #endif
+           #if os(iOS)
+          Section("第三方音源音质") {
+               Picker("", selection: $settings.autoPreferSourceTargetQuality) {
+                   Text("最低 (128k)").tag(AudioQuality.standard)
+                   Text("最高").tag(AudioQuality.jymaster)
+               }
+               .pickerStyle(.menu)
+               Text("第三方音源查询不稳定，音质选择不是百分百命中，以实际播放为准")
+                   .font(.caption)
+                   .foregroundStyle(.secondary)
+           }
 
-            Section("界面行为") {
-                Toggle("歌词页无操作3s后隐藏UI", isOn: $settings.autoHideLyricsUI)
-                Toggle("右滑进入专辑页", isOn: $settings.disableSwipeToAlbum)
-            }
-#endif
+           Section("界面行为") {
+               Toggle("歌词页无操作3s后隐藏UI", isOn: $settings.autoHideLyricsUI)
+               Toggle("右滑进入专辑页", isOn: $settings.disableSwipeToAlbum)
+           }
+           #endif
             #if os(macOS)
             Section("外观") {
                 Picker("主题", selection: $settings.appearance) {
@@ -210,40 +175,79 @@ struct SettingsView: View {
 
 }  // Close SettingsView
 
-/// 独立的预置订阅链接列表视图，手动展开 10 个链接以避免 SwiftUI ForEach 被误解析为 TableColumn
-private struct PresetSourceLinksSection: View {
-    var body: some View {
-        Section("订阅的固定音源链接") {
-            _presetLinkRow(url: CustomSourceStore.presetSubscriptionURLs[0])
-            _presetLinkRow(url: CustomSourceStore.presetSubscriptionURLs[1])
-            _presetLinkRow(url: CustomSourceStore.presetSubscriptionURLs[2])
-            _presetLinkRow(url: CustomSourceStore.presetSubscriptionURLs[3])
-            _presetLinkRow(url: CustomSourceStore.presetSubscriptionURLs[4])
-            _presetLinkRow(url: CustomSourceStore.presetSubscriptionURLs[5])
-            _presetLinkRow(url: CustomSourceStore.presetSubscriptionURLs[6])
-            _presetLinkRow(url: CustomSourceStore.presetSubscriptionURLs[7])
-            _presetLinkRow(url: CustomSourceStore.presetSubscriptionURLs[8])
-            _presetLinkRow(url: CustomSourceStore.presetSubscriptionURLs[9])
-        }
-    }
 
-    @ViewBuilder
-    private func _presetLinkRow(url: String) -> some View {
-        Toggle(isOn: Binding(
-            get: { CustomSourceStore.shared.isPresetSubscribed(url) },
-            set: { newValue in
-                CustomSourceStore.shared.togglePresetSubscription(url)
+/// 已订阅的 GitHub 音源仓库：更新时把每个仓库里全部 `.js` 文件作为音源导入。
+private struct GitHubRepoSubscriptionSection: View {
+    @ObservedObject private var store = CustomSourceStore.shared
+    @ObservedObject var presentation: CustomSourcesPresentation
+
+    var body: some View {
+        Section {
+            ForEach(CustomSourceStore.shared.subscribedGitHubRepoURLs, id: \.self) { url in
+                HStack {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                        Text(URL(string: url)?.lastPathComponent ?? url)
+                        Text(url)
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    Toggle(isOn: Binding(
+                        get: { store.isRepoSubscribed(url) },
+                        set: { _ in store.toggleRepoSubscription(url) }
+                    )) {}
+                }
             }
-        )) {
-            VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                Text(URL(string: url)?.lastPathComponent ?? url)
-                Text(url)
-                    .font(Theme.Typography.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+            Button {
+                presentation.repoLink = ""
+                presentation.showsRepoPrompt = true
+            } label: {
+                Label("添加 GitHub 仓库", systemImage: "link.badge.plus")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
             }
+            .modifier(AccountActionStyle())
+            .disabled(presentation.isImporting)
+
+            Button {
+                _ = Task {
+                    await CustomSourceStore.shared.updateNow()
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                    Text("立即更新音源")
+                    Text("从所有已订阅的 GitHub 仓库重新拉取最新脚本")
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .modifier(AccountActionStyle())
+            .disabled(store.subscribedGitHubRepoURLs.isEmpty)
+
+            if let last = CustomSourceStore.shared.lastUpdateDate {
+                HStack {
+                    Text("上次更新")
+                    Spacer()
+                    Text(last.formatted(date: .abbreviated, time: .shortened))
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if let result = CustomSourceStore.shared.lastUpdateResult {
+                HStack {
+                    Text("上次更新结果")
+                    Spacer()
+                    Text(result)
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text("GitHub 音源仓库订阅")
+        } footer: {
+            Text("输入一个公开的 GitHub 仓库链接进行订阅；订阅后只保存链接，不立即导入。点击“立即更新音源”时会把所有已订阅仓库里的 `.js` 音源文件重新拉取并导入。")
         }
-        .accessibilityLabel(URL(string: url)?.lastPathComponent ?? url)
     }
 }
-

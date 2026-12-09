@@ -150,7 +150,10 @@ struct StorageSpaceSections: View {
         guard let snapshot = model.snapshot, !snapshot.unavailableCategories.contains(category) else { return "—" }
         return format(snapshot[category])
     }
-    private func format(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
+    private func format(_ bytes: Int64) -> String {
+        if bytes == 0 { return String(localized: "0 KB") }
+        return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
     private func capacityText(_ capacity: DeviceStorageCapacity) -> some View {
         Text("已用 \(format(capacity.used))，共 \(format(capacity.total))")
             .font(Theme.Typography.secondary).foregroundStyle(.secondary).monospacedDigit()

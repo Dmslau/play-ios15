@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 final class CustomSourcesPresentation: ObservableObject {
     @Published var showsLinkPrompt = false
     @Published var link = ""
+    @Published var showsRepoPrompt = false
+    @Published var repoLink = ""
     @Published var isImporting = false
     @Published var importError: String?
     @Published var pendingDeletion: CustomSource?
@@ -78,14 +80,13 @@ final class CustomSourcesPresentation: ObservableObject {
         run { try await CustomSourceStore.shared.importOnline(address) }
     }
 
-    func exportToClipboard() {
-        do {
-            Platform.copyToPasteboard(string: try CustomSourceStore.shared.exportData())
-            ToastCenter.shared.show(String(localized: "已复制 \(CustomSourceStore.shared.sources.count) 个音源到剪贴板"))
-        } catch {
-            importError = error.localizedDescription
-        }
+    /// 添加 GitHub 音源仓库订阅：只保存仓库链接，不立即导入脚本。
+    /// 脚本的实际导入在“立即更新音源”或每日自动更新时进行。
+    func importGitHubRepo(_ address: String) {
+        CustomSourceStore.shared.toggleRepoSubscription(address)
+        ToastCenter.shared.show(String(localized: "已添加 GitHub 音源仓库订阅"))
     }
+
 
     func importFromClipboard() {
         guard !isImporting else { return }
@@ -156,6 +157,7 @@ struct CustomSourcesSection: View {
     /// Where the current drag began: the row's index and height.
     @State private var dragStart: (index: Int, height: CGFloat)?
     @State private var rowFrames: [String: CGRect] = [:]
+    @State private var showingClearAllConfirm = false
 
     var body: some View {
         Section {
@@ -202,16 +204,24 @@ struct CustomSourcesSection: View {
                 actionLabel("从链接导入", systemImage: "link.badge.plus")
             }
             .modifier(AccountActionStyle())
-            Button { presentation.exportToClipboard() } label: {
-                actionLabel("导出音源到剪贴板", systemImage: "square.and.arrow.up")
-            }
-            .modifier(AccountActionStyle())
-            .disabled(store.sources.isEmpty)
-            Button { presentation.importFromClipboard() } label: {
+
+           Button { presentation.importFromClipboard() } label: {
                 actionLabel("从剪贴板导入音源", systemImage: "square.and.arrow.down")
             }
             .modifier(AccountActionStyle())
             if presentation.isImporting { ProgressView("正在导入音源…") }
+
+            if !store.sources.isEmpty {
+                Button(role: .destructive) {
+                    showingClearAllConfirm = true
+                } label: {
+                    Label("清空所有音源", systemImage: "trash")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .modifier(AccountActionStyle())
+                .disabled(presentation.isImporting)
+            }
         } header: {
             HStack {
                 Text("自定义音源")
@@ -230,11 +240,17 @@ struct CustomSourcesSection: View {
         .disabled(presentation.isImporting)
         .onPreferenceChange(SourceRowFrames.self) { rowFrames = $0 }
         .task { await store.loadEnabled() }
-        #if os(iOS)
-        .onChange(of: store.sources.count) { count in
-            if count < 2, isReordering { setReordering(false) }
+       #if os(iOS)
+       .onChange(of: store.sources.count) { count in
+           if count < 2, isReordering { setReordering(false) }
+       }
+       #endif
+        .alert("清空所有音源？", isPresented: $showingClearAllConfirm) {
+            Button("清空", role: .destructive) { CustomSourceStore.shared.removeAll() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("将删除全部已导入的第三方音源，此操作不可撤销。")
         }
-        #endif
     }
 
     private func actionLabel(_ title: LocalizedStringKey, systemImage: String) -> some View {
@@ -497,6 +513,19 @@ struct CustomSourcesPresenter: ViewModifier {
             } message: {
                 Text("输入音源脚本的下载地址")
             }
+            
+            .alert("从 GitHub 仓库导入", isPresented: $presentation.showsRepoPrompt) {
+                TextField("https://github.com/owner/repo", text: $presentation.repoLink)
+                    #if os(iOS)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                    .autocorrectionDisabled()
+                Button("导入") { presentation.importGitHubRepo(presentation.repoLink) }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("输入 GitHub 音源仓库链接，更新时会把仓库里全部 .js 音源文件导入")
+            }
             .alert("导入失败", isPresented: Binding(get: { presentation.importError != nil },
                                                 set: { if !$0 { presentation.importError = nil } })) {
                 Button("好", role: .cancel) { presentation.importError = nil }
@@ -513,3 +542,4 @@ struct CustomSourcesPresenter: ViewModifier {
             }
     }
 }
+

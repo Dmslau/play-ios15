@@ -18,8 +18,6 @@ final class DownloadAppDelegate: NSObject, UIApplicationDelegate {
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         ShakeOrientationController.shared.activate()
         CustomSourceStore.shared.checkAndUpdateOnLaunch()
-        // 初始化 CodaLogger 单例，触发局域网日志服务器自动发现
-        _ = CodaLogger.shared
         return true
     }
 

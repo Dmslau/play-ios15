@@ -352,6 +352,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.bronze8726.forest3064.uitests;
 				SDKROOT = iphoneos;
 			};
 			name = Debug;
@@ -367,7 +368,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "$(CODA_BUNDLE_IDENTIFIER).coretests";
+				PRODUCT_BUNDLE_IDENTIFIER = app.bronze8726.forest3064.coretests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 			};
@@ -385,6 +386,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.bronze8726.forest3064;
 				SDKROOT = iphoneos;
 			};
 			name = Debug;
@@ -456,6 +458,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.bronze8726.forest3064;
 				SDKROOT = iphoneos;
 			};
 			name = Release;
@@ -470,6 +473,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.bronze8726.forest3064.uitests;
 				SDKROOT = iphoneos;
 			};
 			name = Release;
@@ -485,7 +489,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "$(CODA_BUNDLE_IDENTIFIER).coretests";
+				PRODUCT_BUNDLE_IDENTIFIER = app.bronze8726.forest3064.coretests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 			};

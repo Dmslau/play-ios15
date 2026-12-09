@@ -1,5 +1,6 @@
 import Foundation
 import os.log
+import ZIPFoundation
 
 /// One imported LX Music custom-source script.
 struct CustomSource: Codable, Identifiable, Hashable, Sendable {
@@ -44,7 +45,7 @@ public final class CustomSourceStore: ObservableObject {
     }
 
     enum ImportError: LocalizedError {
-        case empty, tooLarge, notScript, invalidURL, download(Int)
+        case empty, tooLarge, notScript, invalidURL, download(Int, detail: String = "")
 
         var errorDescription: String? {
             switch self {
@@ -52,7 +53,7 @@ public final class CustomSourceStore: ObservableObject {
             case .tooLarge: return String(localized: "脚本超过 5 MB")
             case .notScript: return String(localized: "不是有效的音源脚本")
             case .invalidURL: return String(localized: "请输入 http 或 https 链接")
-            case .download(let status): return String(localized: "下载失败（HTTP \(status)）")
+            case .download(let status, let detail): return detail.isEmpty ? String(localized: "下载失败（HTTP \(status)）") : detail
             }
         }
     }
@@ -73,34 +74,27 @@ public final class CustomSourceStore: ObservableObject {
     private var loading: [String: (token: UUID, task: Task<LXScriptRuntime.Capabilities, Error>)] = [:]
     private let fileURL: URL
 
+    /// 已订阅的 GitHub 音源仓库链接；每次更新会把仓库里全部 .js 文件作为音源导入。
+    @Published var subscribedGitHubRepoURLs: [String] = [] {
+        didSet {
+            UserDefaults.standard.set(subscribedGitHubRepoURLs, forKey: "CodaCustomSourceSubscribedGitHubRepoURLs")
+        }
+    }
+
+    /// 最后一次更新的结果提示，供设置页展示。
+    @Published var lastUpdateResult: String?
+
     init(fileURL: URL = CodaDirectories.applicationSupport("CustomSources").appendingPathComponent("sources.json")) {
         self.fileURL = fileURL
         if let data = try? Data(contentsOf: fileURL),
            let stored = try? JSONDecoder().decode([CustomSource].self, from: data) {
             sources = stored
         }
-        restoreSubscribedPresetURLs()
-    }
+       restoreSubscribedGitHubRepoURLs()
+            }
 
     var enabledSources: [CustomSource] { sources.filter(\.isEnabled) }
     var hasEnabledSources: Bool { sources.contains(where: \.isEnabled) }
-
-    // MARK: - Preset subscription URLs (music-source-list)
-
-    /// 10 fixed subscription URLs from https://github.com/Dmslau/music-source-list
-    /// Link addresses are permanent; content updates daily at 01:00 Beijing time.
-    static let presetSubscriptionURLs: [String] = [
-        "https://cdn.jsdelivr.net/gh/Dmslau/music-source-list@main/source_01.js",
-        "https://cdn.jsdelivr.net/gh/Dmslau/music-source-list@main/source_02.js",
-        "https://cdn.jsdelivr.net/gh/Dmslau/music-source-list@main/source_03.js",
-        "https://cdn.jsdelivr.net/gh/Dmslau/music-source-list@main/source_04.js",
-        "https://cdn.jsdelivr.net/gh/Dmslau/music-source-list@main/source_05.js",
-        "https://cdn.jsdelivr.net/gh/Dmslau/music-source-list@main/source_06.js",
-        "https://cdn.jsdelivr.net/gh/Dmslau/music-source-list@main/source_07.js",
-        "https://cdn.jsdelivr.net/gh/Dmslau/music-source-list@main/source_08.js",
-        "https://cdn.jsdelivr.net/gh/Dmslau/music-source-list@main/source_09.js",
-        "https://cdn.jsdelivr.net/gh/Dmslau/music-source-list@main/source_10.js",
-    ]
 
     /// Last date the auto-update ran; stored so we can update once per day on launch.
     @Published var lastUpdateDate: Date? {
@@ -113,17 +107,9 @@ public final class CustomSourceStore: ObservableObject {
         }
     }
 
-    /// Which preset subscription URLs the user has subscribed to.
-    @Published var subscribedPresetURLs: [String] = [] {
-        didSet {
-            UserDefaults.standard.set(subscribedPresetURLs, forKey: "CodaCustomSourceSubscribedPresetURLs")
-        }
-    }
-
     /// Call once at app launch: if more than 24 hours have passed since the last
     /// update, re-fetch all subscribed preset URLs and enabled sources.
     public func checkAndUpdateOnLaunch() {
-        restoreSubscribedPresetURLs()
         let calendar = Calendar.current
         let shouldUpdate: Bool
         if let last = lastUpdateDate, let nextDay = calendar.date(byAdding: .day, value: 1, to: last) {
@@ -146,39 +132,6 @@ public final class CustomSourceStore: ObservableObject {
         lastUpdateDate = Date()
     }
 
-    /// Toggle subscription to a preset URL. When enabled, also imports the script
-    /// immediately so the user gets the audio source right away.
-    func togglePresetSubscription(_ url: String) {
-        if let index = subscribedPresetURLs.firstIndex(of: url) {
-            subscribedPresetURLs.remove(at: index)
-            // Also remove any imported source that came from this URL
-            sources.removeAll { $0.sourceURL == url }
-            save()
-        } else {
-            subscribedPresetURLs.append(url)
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                do {
-                    _ = try await importOnline(url)
-                } catch {
-                    Self.log.error("Import preset subscription failed \(url): \(error.localizedDescription)")
-                }
-            }
-        }
-    }
-
-    /// Is the given preset URL currently subscribed?
-    func isPresetSubscribed(_ url: String) -> Bool {
-        subscribedPresetURLs.contains(url)
-    }
-
-    /// Restore the persisted list of subscribed preset URLs.
-    private func restoreSubscribedPresetURLs() {
-        if let saved = UserDefaults.standard.stringArray(forKey: "CodaCustomSourceSubscribedPresetURLs") {
-            subscribedPresetURLs = saved
-        }
-    }
-
     /// Re-fetch every enabled source that has a `sourceURL`, replacing the script
     /// in place (by name) while preserving its enabled/disabled state.
     func updateAllEnabledSources() async {
@@ -195,25 +148,11 @@ public final class CustomSourceStore: ObservableObject {
         }
     }
 
-    /// Re-fetch all subscribed preset subscription URLs (music-source-list fixed links).
-    /// Each URL's content may change daily, so we replace the imported script by name.
-    func updatePresetSubscriptions() async {
-        guard !subscribedPresetURLs.isEmpty else { return }
-        for urlString in subscribedPresetURLs {
-            do {
-                let updated = try await importOnline(urlString)
-                Self.log.info("Auto-update preset subscription succeeded: \(updated.name) from \(urlString)")
-            } catch {
-                Self.log.error("Auto-update preset subscription failed \(urlString): \(error.localizedDescription)")
-            }
-        }
-    }
-
     /// Update both user-imported sources (by sourceURL) and subscribed preset URLs.
     func updateAllSubscriptions() async {
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await self.updateAllEnabledSources() }
-            group.addTask { await self.updatePresetSubscriptions() }
+            group.addTask { await self.updateGitHubRepoSubscriptions() }
         }
     }
 
@@ -236,8 +175,8 @@ public final class CustomSourceStore: ObservableObject {
     @discardableResult
     private func upsert(script text: String, fallbackName: String, sourceURL: String?, isEnabled: Bool? = nil) throws -> CustomSource {
         guard !text.isEmpty else { throw ImportError.empty }
-        guard text.utf8.count <= Self.maximumScriptSize else { throw ImportError.tooLarge }
-        guard text.contains("lx") else { throw ImportError.notScript }
+       guard text.utf8.count <= Self.maximumScriptSize else { throw ImportError.tooLarge }
+      guard text.contains("lx") else { throw ImportError.notScript }
         let header = Self.header(of: text)
         let name = header["name"].flatMap { $0.isEmpty ? nil : $0 } ?? (fallbackName.isEmpty ? String(localized: "未命名音源") : fallbackName)
         let existing = sources.firstIndex { $0.name == String(name.prefix(48)) }
@@ -327,7 +266,7 @@ public final class CustomSourceStore: ObservableObject {
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw ImportError.download(http.statusCode)
         }
-        return try await importScript(data, fileName: url.lastPathComponent, sourceURL: url.absoluteString)
+return try await importScript(data, fileName: url.lastPathComponent, sourceURL: url.absoluteString)
     }
 
     /// Reads `@name`, `@version` and similar tags from the leading comment block.
@@ -484,4 +423,210 @@ public final class CustomSourceStore: ObservableObject {
             Self.log.error("save error=\(error.localizedDescription, privacy: .public)")
         }
     }
+
+    /// 获取 GitHub 仓库指定分支的文件树，返回全部 .js 文件的相对路径。
+    /// 若 GitHub API 返回 403（速率限制），抛出提示用户换 IP 的错误。
+    private func fetchGitHubJSTree(owner: String, repo: String, branch: String) async throws -> [String] {
+        guard let apiURL = URL(string: "https://api.github.com/repos/\(owner)/\(repo)/git/trees/\(branch)?recursive=1") else {
+            throw ImportError.invalidURL
+        }
+        var request = URLRequest(url: apiURL, timeoutInterval: 60)
+        request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw ImportError.download(0, detail: "获取 GitHub 文件树失败：无响应")
+        }
+        // 403 通常表示 API 速率限制，提示用户换 IP
+        if http.statusCode == 403 {
+            throw ImportError.download(403, detail: "GitHub API 速率限制（HTTP 403），请稍后再试或更换网络 IP 后重试")
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw ImportError.download(http.statusCode, detail: "获取 GitHub 文件树失败（HTTP \(http.statusCode)）")
+        }
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let tree = json["tree"] as? [[String: Any]] else {
+            return []
+        }
+        return tree.compactMap { entry in
+            guard entry["type"] as? String == "blob",
+                  let path = entry["path"] as? String,
+                  path.lowercased().hasSuffix(".js") else { return nil }
+            return path
+        }
+    }
+
+    /// 从 raw.githubusercontent.com 下载单个 .js 脚本并导入。
+    private func importGitHubJS(owner: String, repo: String, branch: String, path: String, sourceURL: String) async throws -> Int {
+        let encodedPath = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? path
+        guard let rawURL = URL(string: "https://raw.githubusercontent.com/\(owner)/\(repo)/\(branch)/\(encodedPath)") else {
+            return 0
+        }
+        var request = URLRequest(url: rawURL, timeoutInterval: 60)
+        request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            return 0
+        }
+        let source = try await importScript(data, fileName: (path as NSString).lastPathComponent, sourceURL: sourceURL)
+        if case .failed = statuses[source.id] {
+            remove(source.id)
+            return 0
+        }
+        return 1
+    }
+
+    /// 尝试多种方式导入 GitHub 音源仓库：
+    /// 1. 先用 GitHub API 获取文件树，拿到全部 .js 路径
+    /// 2. 再通过 raw.githubusercontent.com 逐个下载 .js 脚本
+    /// 若 GitHub API 返回 403（速率限制），提示用户更换 IP。
+    private func importGitHubRepo(_ repoURL: String) async throws -> (count: Int, details: [String]) {
+        let trimmed = repoURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed),
+              ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { throw ImportError.invalidURL }
+       guard url.host?.lowercased() == "github.com" else { throw ImportError.invalidURL }
+       let pathParts = url.pathComponents.filter { $0 != "/" && !$0.isEmpty }
+       guard pathParts.count >= 2 else { throw ImportError.invalidURL }
+        let owner = pathParts[0]
+        let repo = pathParts[1]
+        // 先尝试常见分支
+        var triedBranches: [String] = []
+        var lastError: Error?
+        var allDetails: [String] = []
+        for branch in ["main", "master"] {
+            triedBranches.append(branch)
+            do {
+                let result = try await importGitHubRepoFromBranch(owner: owner, repo: repo, branch: branch, sourceURL: trimmed)
+                allDetails.append(contentsOf: result.details)
+                if result.count > 0 { return result }
+            } catch {
+                lastError = error
+                continue
+            }
+        }
+        let detail = "尝试过分支：\(triedBranches.joined(separator: ","))，详情：\(allDetails.joined(separator: "; "))"
+        throw lastError ?? ImportError.download(0, detail: detail)
+    }
+
+    /// 从指定分支获取文件树并逐个下载 .js 脚本导入。
+    private func importGitHubRepoFromBranch(owner: String, repo: String, branch: String, sourceURL: String) async throws -> (count: Int, details: [String]) {
+        let jsPaths = try await fetchGitHubJSTree(owner: owner, repo: repo, branch: branch)
+        guard !jsPaths.isEmpty else {
+            throw ImportError.download(0, detail: "分支 \(branch) 没有可导入的 .js 音源脚本")
+        }
+        var imported = 0
+        var details: [String] = []
+        for path in jsPaths {
+            do {
+                let count = try await importGitHubJS(owner: owner, repo: repo, branch: branch, path: path, sourceURL: sourceURL)
+                imported += count
+                if count > 0 {
+                    details.append("\(path): 导入成功")
+                }
+            } catch {
+                details.append("\(path): \(error.localizedDescription)")
+            }
+        }
+        return (imported, details)
+    }
+
+    /// Toggle subscription to a GitHub audio-source repo.
+    func toggleRepoSubscription(_ url: String) {
+        let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if let index = subscribedGitHubRepoURLs.firstIndex(of: trimmed) {
+            subscribedGitHubRepoURLs.remove(at: index)
+        } else {
+            subscribedGitHubRepoURLs.append(trimmed)
+        }
+        save()
+    }
+
+    /// Is the given GitHub repo currently subscribed?
+    func isRepoSubscribed(_ url: String) -> Bool {
+        subscribedGitHubRepoURLs.contains(url)
+    }
+
+    /// Restore the persisted list of subscribed GitHub repo URLs.
+    private func restoreSubscribedGitHubRepoURLs() {
+        if let saved = UserDefaults.standard.stringArray(forKey: "CodaCustomSourceSubscribedGitHubRepoURLs") {
+            subscribedGitHubRepoURLs = saved
+        }
+    }
+
+    /// 清空全部已导入的自定义音源（不可撤销）。
+    func removeAll() {
+        for id in sources.map(\.id) { unload(id) }
+        sources.removeAll()
+        statuses.removeAll()
+        updateNotices.removeAll()
+        latencies.removeAll()
+        runtimes.removeAll()
+        measurements.removeAll()
+        loading.removeAll()
+        save()
+    }
+    /// 从 GitHub 仓库页面 HTML 提取默认分支名。
+    private func extractDefaultBranchFromHTML(owner: String, repo: String) async throws -> String {
+        guard let htmlURL = URL(string: "https://github.com/\(owner)/\(repo)") else {
+            throw ImportError.invalidURL
+        }
+        var request = URLRequest(url: htmlURL, timeoutInterval: 30)
+        request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw ImportError.download(0, detail: "获取 GitHub 仓库页面失败")
+        }
+        guard let html = String(data: data, encoding: .utf8) else {
+            throw ImportError.download(0, detail: "无法解析 GitHub 页面内容")
+        }
+        // 匹配 <span class="css-truncate css-truncate-target" data-menu-button>main</span> 或类似结构
+        // 也可能在 <branch-filter> 组件的 data-default-branch 属性中
+        let patterns = [
+            #"data-default-branch=["']([^"']+)["']"#,
+            #"<span[^>]*class=["'][^"']*css-truncate-target[^"']*["'][^>]*>([^<]+)</span>"#,
+            #"branch-name["']?\s*:\s*["']([^"']+)["']"#,
+            #"defaultBranch["']?\s*:\s*["']([^"']+)["']"#
+        ]
+        for pattern in patterns {
+            if let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
+               let match = regex.firstMatch(in: html, range: NSRange(location: 0, length: html.utf16.count)),
+               let range = Range(match.range(at: 1), in: html) {
+                let branch = String(html[range]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !branch.isEmpty { return branch }
+            }
+        }
+        throw ImportError.download(0, detail: "无法从页面提取默认分支名")
+    }
+
+    /// 更新所有已订阅的 GitHub 音源仓库
+    func updateGitHubRepoSubscriptions() async {
+        let urls = subscribedGitHubRepoURLs
+        guard !urls.isEmpty else { return }
+        var totalImported = 0
+        var allDetails: [String] = []
+        var lastError: Error?
+        for url in urls {
+            do {
+                let result = try await importGitHubRepo(url)
+                totalImported += result.count
+                allDetails.append(contentsOf: result.details)
+            } catch {
+                lastError = error
+                // 403 是 GitHub API 速率限制，换分支也无效，直接停止重试
+                if let downloadError = error as? ImportError, case .download(403, _) = downloadError {
+                    lastError = error
+                    break
+                }
+                allDetails.append("\(url): \(error.localizedDescription)")
+            }
+        }
+        let summary = "导入完成：共 \(totalImported) 个音源"
+        lastUpdateResult = allDetails.isEmpty ? summary : "\(summary)\n详情：\(allDetails.joined(separator: "; "))"
+        if let lastError {
+            Self.log.error("updateGitHubRepoSubscriptions error: \(lastError.localizedDescription)")
+        }
+    }
+
 }
+
