@@ -1,9 +1,6 @@
 import Foundation
 import os.log
 
-/// 音源解析决策日志，用于远程调试 VIP/试听片段切换问题。
-private let sourceLog = Logger(subsystem: "wow.caicai.coda", category: "unblock-resolver")
-
 /// Finds a full-length stream for a track its own platform will not play:
 /// the user's imported sources first, then the other platforms in the
 /// user's account order, with Qishui last. Lookups run in parallel, but the earliest source in that
@@ -49,7 +46,6 @@ enum UnblockResolver {
         excluding excluded: Set<AudioSourceID> = [],
         purpose: Purpose = .playback
     ) async -> Resolution {
-        sourceLog.info("UnblockResolver开始 trackId=\(track.id) name=\(track.name) 质量=\(quality.rawValue) 排除源=\(excluded.map { $0.rawValue }.joined(separator: ","))")
 
         let query = UnblockQuery(track: track)
         let origin = AudioSourceID(platform: query.origin)
@@ -117,9 +113,8 @@ enum UnblockResolver {
     static func race(
         _ sources: [any UnblockSource],
         query: UnblockQuery,
-        quality: AudioQuality
-    ) async -> (ResolvedAudioSource?, [Failure]) {
-        sourceLog.info("UnblockResolver.race开始 source数量=\(sources.count) 质量=\(quality.rawValue) 歌曲ID=\(query.neteaseID?.description ?? "nil")")
+       quality: AudioQuality
+   ) async -> (ResolvedAudioSource?, [Failure]) {
 
         // 并发查询：所有源同时发起，超时4秒，哪个先返回就用哪个
         // 如果所有源都失败，最多重试3次
@@ -191,7 +186,6 @@ enum UnblockResolver {
                 if remembers, let miss = error as? UnblockMiss {
                     await UnblockFailureMemory.shared.remember(miss, source: source.id, query)
                 }
-                sourceLog.error("UnblockResolver尝试源失败 trackId=\(query.neteaseID?.description ?? "nil") 源=\(source.id.rawValue) 原因=\(reason)")
                 log.error("source=\(source.id.rawValue, privacy: .public) operation=resolve error=\(reason, privacy: .public)")
             }
             return .failed(reason)
