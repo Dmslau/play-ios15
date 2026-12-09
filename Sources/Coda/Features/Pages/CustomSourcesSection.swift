@@ -158,9 +158,11 @@ struct CustomSourcesSection: View {
     @State private var dragStart: (index: Int, height: CGFloat)?
     @State private var rowFrames: [String: CGRect] = [:]
     @State private var showingClearAllConfirm = false
+    @State private var isCustomSourcesCollapsed = true
 
     var body: some View {
         Section {
+            DisclosureGroup("自定义音源", isExpanded: $isCustomSourcesCollapsed) {
             ForEach(store.sources) { source in
                 row(source)
                     #if os(iOS)
@@ -221,6 +223,7 @@ struct CustomSourcesSection: View {
                 }
                 .modifier(AccountActionStyle())
                 .disabled(presentation.isImporting)
+            }
             }
         } header: {
             HStack {
