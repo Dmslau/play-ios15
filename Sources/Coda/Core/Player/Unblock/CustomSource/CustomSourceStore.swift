@@ -80,6 +80,12 @@ public final class CustomSourceStore: ObservableObject {
             UserDefaults.standard.set(subscribedGitHubRepoURLs, forKey: "CodaCustomSourceSubscribedGitHubRepoURLs")
         }
     }
+    /// 已订阅且启用自动更新的 GitHub 音源仓库链接；只有开启的仓库才会在更新时拉取。
+    @Published var enabledGitHubRepoURLs: Set<String> = [] {
+        didSet {
+            UserDefaults.standard.set(Array(enabledGitHubRepoURLs), forKey: "CodaCustomSourceEnabledGitHubRepoURLs")
+        }
+    }
 
     /// 最后一次更新的结果提示，供设置页展示。
     @Published var lastUpdateResult: String?
@@ -91,6 +97,7 @@ public final class CustomSourceStore: ObservableObject {
             sources = stored
         }
        restoreSubscribedGitHubRepoURLs()
+        restoreEnabledGitHubRepoURLs()
         self.lastUpdateDate = UserDefaults.standard.object(forKey: "CodaCustomSourceLastUpdateDate") as? Date
    }
 
@@ -532,6 +539,27 @@ return try await importScript(data, fileName: url.lastPathComponent, sourceURL: 
     }
 
     /// Toggle subscription to a GitHub audio-source repo.
+    /// 恢复启用状态的 GitHub 音源仓库列表。
+    private func restoreEnabledGitHubRepoURLs() {
+        if let saved = UserDefaults.standard.stringArray(forKey: "CodaCustomSourceEnabledGitHubRepoURLs") {
+            enabledGitHubRepoURLs = Set(saved)
+        }
+    }
+    /// 设置某个 GitHub 音源仓库是否启用自动更新。
+    func setRepoEnabled(_ url: String, enabled: Bool) {
+        let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if enabled {
+            enabledGitHubRepoURLs.insert(trimmed)
+        } else {
+            enabledGitHubRepoURLs.remove(trimmed)
+        }
+        save()
+    }
+    /// 某个 GitHub 音源仓库是否启用了自动更新。
+    func isRepoEnabled(_ url: String) -> Bool {
+        enabledGitHubRepoURLs.contains(url)
+    }
     func toggleRepoSubscription(_ url: String) {
         let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -569,7 +597,8 @@ return try await importScript(data, fileName: url.lastPathComponent, sourceURL: 
    }
     /// 更新所有已订阅的 GitHub 音源仓库
     func updateGitHubRepoSubscriptions() async {
-        let urls = subscribedGitHubRepoURLs
+        // 只更新既订阅又启用自动更新的仓库
+        let urls = subscribedGitHubRepoURLs.filter { enabledGitHubRepoURLs.contains($0) }
         guard !urls.isEmpty else { return }
         var totalImported = 0
         var allDetails: [String] = []

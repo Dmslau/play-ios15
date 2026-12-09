@@ -194,10 +194,13 @@ private struct GitHubRepoSubscriptionSection: View {
                     }
                     Spacer(minLength: 8)
                     Toggle(isOn: Binding(
-                        get: { store.isRepoSubscribed(url) },
-                        set: { _ in store.toggleRepoSubscription(url) }
+                        get: { store.isRepoEnabled(url) },
+                        set: { store.setRepoEnabled(url, enabled: $0) }
                     )) {}
                 }
+            }
+            .onDelete { offsets in
+                offsets.map { CustomSourceStore.shared.subscribedGitHubRepoURLs[$0] }.forEach { store.toggleRepoSubscription($0) }
             }
             Button {
                 presentation.repoLink = ""
