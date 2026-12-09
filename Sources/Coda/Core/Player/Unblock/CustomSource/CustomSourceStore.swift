@@ -565,8 +565,10 @@ return try await importScript(data, fileName: url.lastPathComponent, sourceURL: 
         guard !trimmed.isEmpty else { return }
         if let index = subscribedGitHubRepoURLs.firstIndex(of: trimmed) {
             subscribedGitHubRepoURLs.remove(at: index)
+            enabledGitHubRepoURLs.remove(trimmed)
         } else {
             subscribedGitHubRepoURLs.append(trimmed)
+            enabledGitHubRepoURLs.insert(trimmed)
         }
         save()
     }
