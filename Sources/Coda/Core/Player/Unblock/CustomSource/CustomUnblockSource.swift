@@ -280,7 +280,7 @@ struct CustomUnblockSource: UnblockSource {
             throw UnblockMiss.noStream(String(localized: "返回的播放地址无效"))
         }
         guard let (file, bitrate) = try await audioFile(at: url, durationMS: durationMS) else {
-            return UnblockStream(url: url, quality: nil)
+            throw UnblockMiss.noStream(String(localized: "音频文件无法访问"))
         }
         let seconds = Double(durationMS) / 1000
         let served = AudioQualityCheck.flacTier(header: file.header)
