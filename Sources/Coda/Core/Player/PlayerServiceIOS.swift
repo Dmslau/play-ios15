@@ -1419,42 +1419,51 @@ final class PlayerService: ObservableObject {
         requiresActivePlayback: Bool = false,
         resumeAt: TimeInterval = 0
     ) async -> PlaybackSourceResolver.Resolution? {
-        guard generation == resolveGeneration, !requiresActivePlayback || isPlaying else { return nil }
-        let resolution = await PlaybackSourceResolver.resolve(track, official: official, excluding: attemptedUnblockSources)
-        guard generation == resolveGeneration, !requiresActivePlayback || isPlaying else { return nil }
-        attemptedUnblockSources.formUnion(resolution.attemptedSources)
-        guard let unblocked = resolution.unblock else {
-            // 第三方全部失败：不再重复重新查询
-            if resolution.data?.freeTrialInfo != nil {
-                return nil
+        var retryCount = 0
+        let maxRetries = 3
+        while true {
+            guard generation == resolveGeneration, !requiresActivePlayback || isPlaying else { return nil }
+       let resolution = await PlaybackSourceResolver.resolve(track, official: official, excluding: attemptedUnblockSources)
+           guard generation == resolveGeneration, !requiresActivePlayback || isPlaying else { return nil }
+           attemptedUnblockSources.formUnion(resolution.attemptedSources)
+            guard let unblocked = resolution.unblock else {
+                // 第三方全部失败，重试全部重新查询
+                retryCount += 1
+                if retryCount <= maxRetries {
+                    attemptedUnblockSources.removeAll()
+                    continue
+                }
+                // 第三方都失败且已重试完毕：不返回官方试听片段
+                if resolution.data?.freeTrialInfo != nil {
+                    return nil
+                }
+                return resolution
             }
-            return resolution
+            currentUnblockSourceID = unblocked.id
+            unblockSource = unblocked.displayName
+            externalQualityTitle = unblocked.title
+            externalBitrate = unblocked.bitrate
+            reportingBitrate = unblocked.bitrate.map { $0 / 1000 }
+            servedQishuiQualityOption = nil
+            servedQuality = unblocked.quality?.rawValue
+            isTrial = false
+            openingUnblockGeneration = generation
+            let result = await loadResolvedURL(track, url: unblocked.url, durationMS: nil,
+                                               generation: generation, resumeAt: resumeAt)
+            if openingUnblockGeneration == generation { openingUnblockGeneration = nil }
+            guard case .failed = result else { return nil }
+            noteFailure(source: unblocked.id, reason: engine.error.map(PlaybackFailure.describe)
+                        ?? String(localized: "音频无法播放"))
+            currentUnblockSourceID = nil
+            unblockSource = nil
+            externalQualityTitle = nil
+            externalBitrate = nil
+            reportingBitrate = nil
+            servedQuality = nil
+            clearEngine()
+            releaseCurrentPlaybackResources()
+            AudioSpectrum.shared.beginPreparing()
         }
-        currentUnblockSourceID = unblocked.id
-        unblockSource = unblocked.displayName
-        externalQualityTitle = unblocked.title
-        externalBitrate = unblocked.bitrate
-        reportingBitrate = unblocked.bitrate.map { $0 / 1000 }
-        servedQishuiQualityOption = nil
-        servedQuality = unblocked.quality?.rawValue
-        isTrial = false
-        openingUnblockGeneration = generation
-        let result = await loadResolvedURL(track, url: unblocked.url, durationMS: nil,
-                                           generation: generation, resumeAt: resumeAt)
-        if openingUnblockGeneration == generation { openingUnblockGeneration = nil }
-        guard case .failed = result else { return nil }
-        noteFailure(source: unblocked.id, reason: engine.error.map(PlaybackFailure.describe)
-                    ?? String(localized: "音频断止清织"))
-        currentUnblockSourceID = nil
-        unblockSource = nil
-        externalQualityTitle = nil
-        externalBitrate = nil
-        reportingBitrate = nil
-        servedQuality = nil
-        clearEngine()
-        releaseCurrentPlaybackResources()
-        AudioSpectrum.shared.beginPreparing()
-        return nil
     }
 
     /// 预判下一首音源：当前曲快播完前，提前查询下一首的音源URL，缓存后切歌时直接使用
