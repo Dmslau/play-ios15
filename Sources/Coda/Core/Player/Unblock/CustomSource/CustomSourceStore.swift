@@ -555,50 +555,17 @@ return try await importScript(data, fileName: url.lastPathComponent, sourceURL: 
     }
 
     /// 清空全部已导入的自定义音源（不可撤销）。
-    func removeAll() {
-        for id in sources.map(\.id) { unload(id) }
-        sources.removeAll()
-        statuses.removeAll()
-        updateNotices.removeAll()
-        latencies.removeAll()
-        runtimes.removeAll()
-        measurements.removeAll()
-        loading.removeAll()
-        save()
-    }
-    /// 从 GitHub 仓库页面 HTML 提取默认分支名。
-    private func extractDefaultBranchFromHTML(owner: String, repo: String) async throws -> String {
-        guard let htmlURL = URL(string: "https://github.com/\(owner)/\(repo)") else {
-            throw ImportError.invalidURL
-        }
-        var request = URLRequest(url: htmlURL, timeoutInterval: 30)
-        request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            throw ImportError.download(0, detail: "获取 GitHub 仓库页面失败")
-        }
-        guard let html = String(data: data, encoding: .utf8) else {
-            throw ImportError.download(0, detail: "无法解析 GitHub 页面内容")
-        }
-        // 匹配 <span class="css-truncate css-truncate-target" data-menu-button>main</span> 或类似结构
-        // 也可能在 <branch-filter> 组件的 data-default-branch 属性中
-        let patterns = [
-            #"data-default-branch=["']([^"']+)["']"#,
-            #"<span[^>]*class=["'][^"']*css-truncate-target[^"']*["'][^>]*>([^<]+)</span>"#,
-            #"branch-name["']?\s*:\s*["']([^"']+)["']"#,
-            #"defaultBranch["']?\s*:\s*["']([^"']+)["']"#
-        ]
-        for pattern in patterns {
-            if let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
-               let match = regex.firstMatch(in: html, range: NSRange(location: 0, length: html.utf16.count)),
-               let range = Range(match.range(at: 1), in: html) {
-                let branch = String(html[range]).trimmingCharacters(in: .whitespacesAndNewlines)
-                if !branch.isEmpty { return branch }
-            }
-        }
-        throw ImportError.download(0, detail: "无法从页面提取默认分支名")
-    }
-
+   func removeAll() {
+       for id in sources.map(\.id) { unload(id) }
+       sources.removeAll()
+       statuses.removeAll()
+       updateNotices.removeAll()
+       latencies.removeAll()
+       runtimes.removeAll()
+       measurements.removeAll()
+       loading.removeAll()
+       save()
+   }
     /// 更新所有已订阅的 GitHub 音源仓库
     func updateGitHubRepoSubscriptions() async {
         let urls = subscribedGitHubRepoURLs
