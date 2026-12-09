@@ -158,11 +158,11 @@ struct CustomSourcesSection: View {
     @State private var dragStart: (index: Int, height: CGFloat)?
     @State private var rowFrames: [String: CGRect] = [:]
     @State private var showingClearAllConfirm = false
-    @State private var isCustomSourcesCollapsed = true
+    @State private var isCustomSourcesCollapsed = false
 
     var body: some View {
         Section {
-            DisclosureGroup("自定义音源", isExpanded: $isCustomSourcesCollapsed) {
+            DisclosureGroup("音源", isExpanded: $isCustomSourcesCollapsed) {
             ForEach(store.sources) { source in
                 row(source)
                     #if os(iOS)
@@ -227,7 +227,7 @@ struct CustomSourcesSection: View {
             }
         } header: {
             HStack {
-                Text("自定义音源")
+                Text("音源")
                 #if os(iOS)
                 Spacer()
                 if store.sources.count > 1 || isReordering {
