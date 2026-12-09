@@ -1238,7 +1238,7 @@ struct NowPlayingView: View {
         return NowPlayingArtworkSwipe(
             cardWidth: size,
             canGoPrevious: canGoPrevious,
-            onOpen: opensAlbum ? { let id = album?.id; openTrackDestination(.album(id)) } : nil,
+            onOpen: opensAlbum ? { if let id = album?.id { openTrackDestination(.album(id)) } } : nil,
             onPrevious: { player.previous() },
             onNext: { player.next() }
         ) {
@@ -1253,14 +1253,14 @@ struct NowPlayingView: View {
     private func tappableArtwork(size: CGFloat, cornerRadius: CGFloat?) -> some View {
         Group {
             if let album = player.currentTrack?.album, album.id != 0, !album.name.isEmpty {
-                Button {
+                SwiftUI.Button(action: {
+                    openTrackDestination(.album(album.id))
+                }, label: {
                     artworkSurface(size: size, cornerRadius: cornerRadius)
-                }
+                })
                 .buttonStyle(.plain)
                 .noFocusRing()
                 .accessibilityLabel("打开专辑：\(album.name)")
-            } else {
-                artworkSurface(size: size, cornerRadius: cornerRadius)
             }
         }
     }
