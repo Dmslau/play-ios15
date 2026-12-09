@@ -31,10 +31,6 @@
        <true/>
    </dict>
     <!-- 允许 App 访问局域网，用于自动发现并上传日志到电脑端接收服务 -->
-    <key>NSLocalNetworkUsageDescription</key>
-    <string>Coda 需要访问局域网，以自动发现电脑上的日志接收服务并上传崩溃/运行日志，方便远程调试。</string>
-    <!-- Custom keys cannot come from INFOPLIST_KEY_ build settings (Xcode only
-         maps keys it knows), so they are declared here and expanded from
          Config/AppIdentity.xcconfig at build time. -->
     <key>CodaReleaseRepository</key>
     <string>$(CODA_REPOSITORY)</string>

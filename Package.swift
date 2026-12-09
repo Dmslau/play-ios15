@@ -44,14 +44,13 @@ let package = Package(
     ],
    dependencies: [
        .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.9.5"),
-        .package(url: "https://github.com/weichsel/ZIPFoundation", from: "0.9.0"),
+
    ],
    targets: [
        .target(
            name: "CodaCore",
            dependencies: [
                .product(name: "Sparkle", package: "Sparkle", condition: .when(platforms: [.macOS])),
-                .product(name: "ZIPFoundation", package: "ZIPFoundation"),
                .target(name: "CodaObjC", condition: .when(platforms: [.macOS])),
            ],
             path: "Sources/Coda",

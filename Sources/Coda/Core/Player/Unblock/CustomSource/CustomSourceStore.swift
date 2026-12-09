@@ -1,6 +1,5 @@
 import Foundation
 import os.log
-import ZIPFoundation
 
 /// One imported LX Music custom-source script.
 struct CustomSource: Codable, Identifiable, Hashable, Sendable {
