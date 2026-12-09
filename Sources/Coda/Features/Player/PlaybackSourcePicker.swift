@@ -1,21 +1,14 @@
 import SwiftUI
 
-/// 音源优选: the platform's own tiers beside every custom source's answers
-/// for the song that is playing. Picking one moves playback there at the
-/// current position; the best is marked, and can be applied automatically.
+/// 音源优选: 列出当前可用的第三方音源，供切换播放。
 struct PlaybackSourcePicker: View {
     let track: Track
     @EnvironmentObject private var player: PlayerService
     @ObservedObject private var settings = SettingsManager.shared
     @StateObject private var search: DownloadSourceSearch
-    @State private var official: [AudioQualityOption] = []
-    @State private var officialState = OfficialState.loading
     @Environment(\.dismiss) private var dismiss
 
-    private enum OfficialState: Equatable { case loading, loaded, failed(String) }
-
     private enum Best: Equatable {
-        case official(AudioQuality)
         case custom(CustomSourcePin, AudioQuality)
     }
 
@@ -34,7 +27,6 @@ struct PlaybackSourcePicker: View {
                     }
                     .padding(.vertical, 2)
                 }
-                officialSection
                 CustomSourceSections(search: search, bestPin: bestPin, currentPin: currentPin) { pin, _ in
                     choose(.custom(pin))
                 }
@@ -65,61 +57,12 @@ struct PlaybackSourcePicker: View {
             }
         }
         #if os(macOS)
-        .frame(minWidth: 520, idealWidth: 560, minHeight: 560, idealHeight: 680)
+        .frame(minWidth: 520, idealWidth: 560, minHeight: 550, idealHeight: 680)
         #endif
         .task { reload() }
         .onDisappear { search.cancel() }
         .onChange(of: player.currentTrack?.id) { id in
             if id != track.id { dismiss() }
-        }
-    }
-
-    // MARK: - Official
-
-    @ViewBuilder
-    private var officialSection: some View {
-        Section {
-            switch officialState {
-            case .loading:
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("正在获取音质…").foregroundStyle(.secondary)
-                }
-            case .failed(let reason):
-                Text(reason).font(.callout).foregroundStyle(.secondary)
-            case .loaded:
-                if official.isEmpty {
-                    Text("官方音源暂无可播放音质").font(.callout).foregroundStyle(.secondary)
-                }
-                ForEach(official) { option in
-                    Button { choose(.official(option.quality)) } label: {
-                        SourceOptionLabel(title: option.title, detail: "",
-                                          isBest: best == .official(option.quality),
-                                          isCurrent: isCurrentOfficial(option.quality))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        } header: {
-            Text("官方音源 · \(track.provider.name)")
-        }
-    }
-
-    private func loadOfficial() async {
-        officialState = .loading
-        official = []
-        guard DownloadManager.shared.network.connected else {
-            officialState = .failed(String(localized: "没有网络连接"))
-            return
-        }
-        do {
-            let options = AudioQualityOption.unified(try await NeteaseAPI.songAudioQualityOptions(id: track.id))
-            guard !Task.isCancelled else { return }
-            official = options
-            officialState = .loaded
-        } catch {
-            guard !Task.isCancelled else { return }
-            officialState = .failed(PlaybackFailure.describe(error))
         }
     }
 
@@ -140,11 +83,6 @@ struct PlaybackSourcePicker: View {
         return nil
     }
 
-    private func isCurrentOfficial(_ quality: AudioQuality) -> Bool {
-        guard isCurrentTrack, player.currentUnblockSourceID == nil, !player.playsDownloadedCopy, let servedQuality else { return false }
-        return DownloadSourceSearch.rank(servedQuality) == DownloadSourceSearch.rank(quality)
-    }
-
     private var currentDescription: String {
         guard isCurrentTrack else { return "" }
         let quality = servedQuality.map { AudioQualityOption.unifiedTitle(quality: $0) } ?? String(localized: "未知音质")
@@ -155,23 +93,18 @@ struct PlaybackSourcePicker: View {
         if let source = player.currentUnblockSourceID {
             return String(localized: "当前：\(source.displayName) · \(quality)")
         }
-        return String(localized: "当前：官方音源 · \(quality)")
+        return String(localized: "当前：第三方音源 · \(quality)")
     }
 
-    private var isComparing: Bool { search.isSearching || officialState == .loading }
+    private var isComparing: Bool { search.isSearching }
 
-    /// The highest tier on offer; the platform's own stream wins a tie.
+    /// The highest tier on offer.
     private var best: Best? {
         guard !isComparing else { return nil }
-        let officialBest = official.max { DownloadSourceSearch.rank($0.quality) < DownloadSourceSearch.rank($1.quality) }
         let custom = search.best
-        switch (officialBest, custom) {
-        case let (o?, c?):
-            return DownloadSourceSearch.rank(c.found.quality) > DownloadSourceSearch.rank(o.quality)
-                ? .custom(c.pin, c.found.quality) : .official(o.quality)
-        case let (o?, nil): return .official(o.quality)
-        case let (nil, c?): return .custom(c.pin, c.found.quality)
-        case (nil, nil): return nil
+        switch custom {
+        case let c?: return .custom(c.pin, c.found.quality)
+        case nil: return nil
         }
     }
 
@@ -181,10 +114,8 @@ struct PlaybackSourcePicker: View {
     }
 
     private var bestDescription: String {
-        if isComparing { return String(localized: "正在比对官方音源与自定义音源…") }
+        if isComparing { return String(localized: "正在查询自定义音源…") }
         switch best {
-        case .official(let quality)?:
-            return String(localized: "官方音源 · \(AudioQualityOption.unifiedTitle(quality: quality))")
         case .custom(let pin, let quality)?:
             return String(localized: "\(pin.sourceName) · \(CustomSourcePin.platformName(pin.platform)) · \(AudioQualityOption.unifiedTitle(quality: quality))")
         case nil:
@@ -194,7 +125,6 @@ struct PlaybackSourcePicker: View {
 
     private func isPlaying(_ best: Best?) -> Bool {
         switch best {
-        case .official(let quality)?: return isCurrentOfficial(quality)
         case .custom(let pin, _)?: return currentPin == pin
         case nil: return false
         }
@@ -204,12 +134,10 @@ struct PlaybackSourcePicker: View {
 
     private func reload() {
         search.start()
-        Task { await loadOfficial() }
     }
 
     private func apply(_ best: Best) {
         switch best {
-        case .official(let quality): choose(.official(quality))
         case .custom(let pin, _): choose(.custom(pin))
         }
     }
@@ -217,10 +145,11 @@ struct PlaybackSourcePicker: View {
     private func choose(_ choice: PlaybackSourceChoice) {
         guard isCurrentTrack else { return }
         switch choice {
-        case .official(let quality):
-            SettingsManager.shared.autoPreferSourceTargetQuality = quality
         case .custom(let pin):
             SettingsManager.shared.autoPreferSourceTargetQuality = CustomSourcePin.quality(token: pin.token)
+        case .official:
+            // 已不再展示官方音源选项；此分支保留仅为 switch exhaustive。
+            break
         }
         Task { await player.switchSource(to: choice) }
     }
