@@ -768,32 +768,23 @@ final class PlayerService: ObservableObject {
                 served = resolved.quality?.rawValue
                 external = resolved
             } else {
-                let result: SongURLData?
-                if case .official(let level)? = choice {
-                    result = try await NeteaseAPI.songURL(ids: [track.id], level: level.rawValue).first
-                } else if alwaysHighest {
-                    result = try await NeteaseAPI.preferredSongURL(id: track.id,
-                        quality: settings.preferredPlaybackQuality, alwaysHighest: true)
-                } else {
-                    result = try await NeteaseAPI.songURL(ids: [track.id], level: settings.audioQuality.rawValue).first
-                }
+                // 全部走第三方音源，不再查询官方。
+                let resolution = await UnblockResolver.resolve(
+                    track, quality: settings.preferredPlaybackQuality,
+                    excluding: [])
                 guard !Task.isCancelled, generation == resolveGeneration,
                       currentTrack?.id == track.id, scope == offlineAccountScope else { return }
-                guard let data = result, let address = data.url,
-                      let platformURL = track.playbackURL(address) else {
-                    ToastCenter.shared.show("当前歌曲或账号暂不支持此音质，继续原音质播放")
+                guard let resolved = resolution.source else {
+                    ToastCenter.shared.show("第三方音源暂不支持此音质，继续原音质播放")
                     return
                 }
-                guard data.freeTrialInfo == nil || isTrial else {
-                    ToastCenter.shared.show("此音质仅可试听，继续原音质完整播放")
-                    return
-                }
-                url = platformURL
-                served = data.resolvedAudioQuality?.rawValue ?? data.level
-                qishuiOption = track.platformSong?.source == .qishui ? data.qishuiQualityOption : nil
-                bitrate = data.br > 0 ? data.br / 1000 : nil
-                durationMS = data.time
-                trial = data.freeTrialInfo != nil
+                url = resolved.url
+                served = resolved.quality?.rawValue
+                external = resolved
+                bitrate = resolved.bitrate
+                durationMS = nil
+                trial = false
+                qishuiOption = nil
             }
             let actual = served.flatMap(AudioQuality.init(rawValue:))
             if choice == nil || external == nil, let served, served == servedQuality,
@@ -883,10 +874,6 @@ final class PlayerService: ObservableObject {
                     ToastCenter.shared.show("音质切换失败，请重试播放")
                 }
             }
-        } catch is CancellationError { return }
-        catch {
-            guard generation == resolveGeneration, currentTrack?.id == track.id else { return }
-            ToastCenter.shared.show("音质切换失败，继续原音质播放")
         }
     }
 
@@ -1323,12 +1310,8 @@ final class PlayerService: ObservableObject {
             return
         }
 
-        var official: PlaybackSourceResolver.Official?
-        if settings.alwaysHighestAudioQuality, networkState.connected, track.platformSong?.source != .qishui {
-            official = await PlaybackSourceResolver.official(track)
-            guard generation == resolveGeneration else { return }
-        }
-        let quality = official?.data?.resolvedAudioQuality?.rawValue ?? official?.data?.level ?? settings.preferredPlaybackQuality.rawValue
+        // 全部走第三方音源，不再查询官方音源。
+        let quality = settings.preferredPlaybackQuality.rawValue
         let cacheEnabled = SettingsManager.shared.enableAudioCache && !skipsLocalCopies
 
         // A downloaded copy beats the network, and is all there is without one.
@@ -1379,8 +1362,8 @@ final class PlayerService: ObservableObject {
             return
         }
 
-        let answer: PlaybackSourceResolver.Official
-        if let official { answer = official } else { answer = await PlaybackSourceResolver.official(track) }
+        // 全部走第三方音源，不再查询官方。
+        let answer = PlaybackSourceResolver.Official(data: nil, error: nil)
         guard generation == resolveGeneration else { return }
         if answer.isConnectivityFailure {
             // A download covers a request that died on the network. Anything
