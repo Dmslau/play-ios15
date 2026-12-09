@@ -150,9 +150,14 @@ enum UnblockResolver {
                     // 哪个源先返回有效结果就立即胜出，取消其余所有任务
                    for (index, outcome) in outcomes.enumerated() {
                        if case .found(let stream)? = outcome {
-                           result = (ResolvedAudioSource(id: sources[index].id, stream: stream), failures)
-                           group.cancelAll()
-                           return
+                           // 轻量级连接探测：确认音频URL真的可访问，避免查询成功但音频文件被墙
+                           if await probePlayableURL(stream.url) {
+                               result = (ResolvedAudioSource(id: sources[index].id, stream: stream), failures)
+                               group.cancelAll()
+                               return
+                           } else {
+                               failures.append(.init(source: sources[index].id, reason: String(localized: "音频地址不可访问")))
+                           }
                        }
                    }
                     if !outcomes.contains(where: { $0 == nil }) { break }
@@ -196,6 +201,21 @@ enum UnblockResolver {
                 log.error("source=\(source.id.rawValue, privacy: .public) operation=resolve error=\(reason, privacy: .public)")
             }
             return .failed(reason)
+        }
+    }
+
+    /// 轻量级连接探测：对音频URL发 HEAD/Range 请求，确认文件可访问。
+    /// 短超时，失败即返回 false，由上层继续尝试下一个源。
+    static func probePlayableURL(_ url: URL, timeout: TimeInterval = 5) async -> Bool {
+        var request = URLRequest(url: url, timeoutInterval: timeout)
+        request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+        request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+        do {
+            let (_, response) = try await URLSession.shared.bytes(for: request)
+            guard let http = response as? HTTPURLResponse else { return false }
+            return (200...299).contains(http.statusCode)
+        } catch {
+            return false
         }
     }
 
