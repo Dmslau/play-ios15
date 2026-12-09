@@ -39,8 +39,7 @@ enum UnblockResolver {
 
     private static let log = Logger(subsystem: "wow.caicai.coda", category: "audio-source")
     private static let parallelSources: [any UnblockSource] = [
-        // 已全部走第三方自定义音源，不再查询网易/QQ/酷狗平台源
-        CustomUnblockSource(),
+        CustomUnblockSource(), NeteaseUnblockSource(), QQUnblockSource(), KugouUnblockSource(),
     ]
     private static let lastSource: any UnblockSource = QishuiUnblockSource()
 
@@ -150,14 +149,9 @@ enum UnblockResolver {
                     // 哪个源先返回有效结果就立即胜出，取消其余所有任务
                    for (index, outcome) in outcomes.enumerated() {
                        if case .found(let stream)? = outcome {
-                           // 轻量级连接探测：确认音频URL真的可访问，避免查询成功但音频文件被墙
-                           if await probePlayableURL(stream.url) {
-                               result = (ResolvedAudioSource(id: sources[index].id, stream: stream), failures)
+                           result = (ResolvedAudioSource(id: sources[index].id, stream: stream), failures)
                                group.cancelAll()
                                return
-                           } else {
-                               failures.append(.init(source: sources[index].id, reason: String(localized: "音频地址不可访问")))
-                           }
                        }
                    }
                     if !outcomes.contains(where: { $0 == nil }) { break }
