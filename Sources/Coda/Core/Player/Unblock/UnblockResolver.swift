@@ -123,7 +123,7 @@ enum UnblockResolver {
 
         // 并发查询：所有源同时发起，超时4秒，哪个先返回就用哪个
         // 如果所有源都失败，最多重试3次
-        let maxRetries = 3
+        let maxRetries = 1
         for attemptIdx in 0..<maxRetries {
             var result: (ResolvedAudioSource?, [Failure])?
 
