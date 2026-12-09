@@ -31,7 +31,7 @@
        <true/>
    </dict>
     <!-- 允许 App 访问局域网，用于自动发现并上传日志到电脑端接收服务 -->
-         Config/AppIdentity.xcconfig at build time. -->
+        <!-- Config/AppIdentity.xcconfig at build time. -->
     <key>CodaReleaseRepository</key>
     <string>$(CODA_REPOSITORY)</string>
     <key>CodaDeveloperName</key>
