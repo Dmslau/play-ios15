@@ -107,7 +107,6 @@ struct SettingsView: View {
 
            Section("界面行为") {
                Toggle("歌词页无操作3s后隐藏UI", isOn: $settings.autoHideLyricsUI)
-               Toggle("右滑进入专辑页", isOn: $settings.disableSwipeToAlbum)
            }
            #endif
             #if os(macOS)

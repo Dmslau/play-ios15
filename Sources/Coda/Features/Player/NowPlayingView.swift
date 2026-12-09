@@ -1238,8 +1238,8 @@ struct NowPlayingView: View {
         return NowPlayingArtworkSwipe(
             cardWidth: size,
             canGoPrevious: canGoPrevious,
-            onOpen: opensAlbum ? { if !settings.disableSwipeToAlbum, let id = album?.id { openTrackDestination(.album(id)) } } : nil,
-            onPrevious: { if !settings.disableSwipeToAlbum { player.previous() } },
+            onOpen: opensAlbum ? { let id = album?.id; openTrackDestination(.album(id)) } : nil,
+            onPrevious: { player.previous() },
             onNext: { player.next() }
         ) {
             artworkSurface(size: size, cornerRadius: cornerRadius)
@@ -1254,10 +1254,6 @@ struct NowPlayingView: View {
         Group {
             if let album = player.currentTrack?.album, album.id != 0, !album.name.isEmpty {
                 Button {
-                    if !settings.disableSwipeToAlbum {
-                        openTrackDestination(.album(album.id))
-                    }
-                } label: {
                     artworkSurface(size: size, cornerRadius: cornerRadius)
                 }
                 .buttonStyle(.plain)
