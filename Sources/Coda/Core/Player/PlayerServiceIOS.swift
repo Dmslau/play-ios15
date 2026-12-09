@@ -1253,6 +1253,19 @@ final class PlayerService: ObservableObject {
         // letting them fall back to the decorative animation for the moment it
         // takes to find out whether this source can be tapped.
         AudioSpectrum.shared.beginPreparing()
+        // 后台静默请求官方音源，增加官方平台听歌记录，不影响第三方播放
+        if track.platformSong?.source == .netease {
+            Task { @MainActor in
+                do {
+                    _ = try await NeteaseAPI.preferredSongURL(
+                        id: track.id,
+                        quality: SettingsManager.shared.preferredPlaybackQuality,
+                        alwaysHighest: SettingsManager.shared.alwaysHighestAudioQuality)
+                } catch {
+                    // 官方音源请求失败不影响第三方播放，静默忽略
+                }
+            }
+        }
         resolveGeneration += 1
         let generation = resolveGeneration
 
