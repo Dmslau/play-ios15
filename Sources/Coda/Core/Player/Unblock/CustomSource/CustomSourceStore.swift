@@ -91,7 +91,8 @@ public final class CustomSourceStore: ObservableObject {
             sources = stored
         }
        restoreSubscribedGitHubRepoURLs()
-            }
+        self.lastUpdateDate = UserDefaults.standard.object(forKey: "CodaCustomSourceLastUpdateDate") as? Date
+   }
 
     var enabledSources: [CustomSource] { sources.filter(\.isEnabled) }
     var hasEnabledSources: Bool { sources.contains(where: \.isEnabled) }
