@@ -601,7 +601,9 @@ return try await importScript(data, fileName: url.lastPathComponent, sourceURL: 
    func updateGitHubRepoSubscriptions() async {
        // 只更新既订阅又启用自动更新的仓库
         // 如果用户从未显式设置启用状态（enabledGitHubRepoURLs 为空），就处理所有已订阅的仓库（向后兼容）
-        let urls = enabledGitHubRepoURLs.isEmpty ? subscribedGitHubRepoURLs : subscribedGitHubRepoURLs.filter { enabledGitHubRepoURLs.contains($0) }
+        // 只有启用的仓库才会被更新；如果没有任何启用的仓库，就不更新
+        guard !enabledGitHubRepoURLs.isEmpty else { return }
+        let urls = subscribedGitHubRepoURLs.filter { enabledGitHubRepoURLs.contains($0) }
        guard !urls.isEmpty else { return }
         var totalImported = 0
         var allDetails: [String] = []
