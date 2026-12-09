@@ -75,15 +75,15 @@ struct CustomUnblockSource: UnblockSource {
             defer { group.cancelAll() }
 
             var outcomes: [Outcome?] = Array(repeating: nil, count: scripts.count)
-            var takesAny = false
             for await event in group {
                 switch event {
-                case .finished(let index, let outcome): outcomes[index] = outcome
-                case .preferenceWindowEnded: takesAny = true
-                }
-                for outcome in outcomes {
-                    if case .found(let stream)? = outcome { return (stream as UnblockStream?, outcomes) }
-                    if outcome == nil, !takesAny { break }
+                case .finished(let index, let outcome):
+                    outcomes[index] = outcome
+                    if case .found(let stream) = outcome {
+                        return (stream as UnblockStream?, outcomes)
+                    }
+                case .preferenceWindowEnded:
+                    break
                 }
                 if !outcomes.contains(where: { $0 == nil }) { break }
             }

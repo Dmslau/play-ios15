@@ -39,7 +39,8 @@ enum UnblockResolver {
 
     private static let log = Logger(subsystem: "wow.caicai.coda", category: "audio-source")
     private static let parallelSources: [any UnblockSource] = [
-        CustomUnblockSource(), NeteaseUnblockSource(), QQUnblockSource(), KugouUnblockSource(),
+        // 已全部走第三方自定义音源，不再查询网易/QQ/酷狗平台源
+        CustomUnblockSource(),
     ]
     private static let lastSource: any UnblockSource = QishuiUnblockSource()
 
