@@ -144,9 +144,6 @@ private struct PageFormToggleStyle: ToggleStyle {
     }
 }
 
-    }
-}
-
 private struct PageFormNavigationRowStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack {

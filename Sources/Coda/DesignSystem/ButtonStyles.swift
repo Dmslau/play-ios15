@@ -332,21 +332,20 @@ struct PlayerSymbolBounce: ViewModifier {
         content
             .scaleEffect(reduceMotion ? 1 : fallbackScale)
             .onChange(of: trigger) { _ in
-                    fallbackTask?.cancel()
-                    guard !reduceMotion else { fallbackScale = 1; return }
-                    fallbackTask = Task { @MainActor in
-                        withAnimation(.easeOut(duration: 0.1)) { fallbackScale = 1.12 }
-                        do { try await Task.sleep(nanoseconds: 100_000_000) }
-                        catch { return }
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.6)) { fallbackScale = 1 }
-                    }
+                fallbackTask?.cancel()
+                guard !reduceMotion else { fallbackScale = 1; return }
+                fallbackTask = Task { @MainActor in
+                    withAnimation(.easeOut(duration: 0.1)) { fallbackScale = 1.12 }
+                    do { try await Task.sleep(nanoseconds: 100_000_000) }
+                    catch { return }
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.6)) { fallbackScale = 1 }
                 }
-                .onDisappear {
-                    fallbackTask?.cancel()
-                    fallbackTask = nil
-                    fallbackScale = 1
-                }
-        }
+            }
+            .onDisappear {
+                fallbackTask?.cancel()
+                fallbackTask = nil
+                fallbackScale = 1
+            }
     }
 }
 

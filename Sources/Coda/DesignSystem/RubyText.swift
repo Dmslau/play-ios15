@@ -227,6 +227,15 @@ struct RubyText: View, Animatable {
     }
 }
 
+extension Font.Weight {
+    var platform: PlatformFont.Weight {
+        switch self {
+        case .ultraLight: return .ultraLight
+        case .thin: return .thin
+        case .light: return .light
+        case .medium: return .medium
+        case .semibold: return .semibold
+        case .bold: return .bold
         case .heavy: return .heavy
         case .black: return .black
         default: return .regular

@@ -95,7 +95,6 @@ private struct MixCloud {
             // iOS 15: ImageRenderer is iOS 16+, return nil
             return nil
         }
-        }
         images[provider] = rendered
         return rendered
     }
