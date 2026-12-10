@@ -22,7 +22,7 @@ struct CompatNavigationStack<Content: View>: View {
 
 struct CompatNavigationStackPath<Path: Hashable, Content: View>: View {
     let path: Binding<[Path]>
-    let content: @escaping () -> Content
+    let content: () -> Content
 
     init(path: Binding<[Path]>, @ViewBuilder content: @escaping () -> Content) {
         self.path = path
