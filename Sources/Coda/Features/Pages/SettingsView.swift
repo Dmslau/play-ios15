@@ -149,7 +149,7 @@ struct SettingsView: View {
                           automaticLimitMB: $automaticCacheLimitMB)
         .sheet(isPresented: $showsDisclaimer) { DisclaimerView() }
     }
-
+}
 
 /// 已订阅的 GitHub 音源仓库：更新时把每个仓库里全部 `.js` 文件作为音源导入。
 private struct GitHubRepoSubscriptionSection: View {
