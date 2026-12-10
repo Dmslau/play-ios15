@@ -57,8 +57,8 @@ jobs:
           PAYLOAD_DIR="$RUNNER_TEMP/payload"
           mkdir -p "$PAYLOAD_DIR/Payload"
           cp -R "$APP" "$PAYLOAD_DIR/Payload/"
-          cd "$PAYLOAD_DIR" && zip -r "$(pwd)/../Coda-unsigned.ipa" Payload
-          ls -la "$(pwd)/../Coda-unsigned.ipa"
+          cd "$PAYLOAD_DIR" && zip -r "$GITHUB_WORKSPACE/Coda-unsigned.ipa" Payload
+          ls -la "$GITHUB_WORKSPACE/Coda-unsigned.ipa"
 
       - name: Verify final file
         run: test -f "$(pwd)/Coda-unsigned.ipa"
