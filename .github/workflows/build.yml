@@ -1,0 +1,83 @@
+name: github-编译
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  RELEASE_TAG: build-${{ github.run_number }}
+  APP_NAME: Coda
+
+jobs:
+  build:
+    # iOS 默认保持 macos-latest，避免固定版本造成 Runner 排队变长
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Check Xcode toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Cache SwiftPM dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            .build
+            ~/Library/Caches/org.swift.swiftpm
+          key: ${{ runner.os }}-spm-${{ hashFiles('Package.resolved') }}
+          restore-keys: |
+            ${{ runner.os }}-spm-
+
+      - name: Cache Xcode DerivedData
+        uses: actions/cache@v4
+        with:
+          path: ios-dd
+          key: ${{ runner.os }}-xcode-deriveddata-${{ hashFiles('Package.resolved') }}
+          restore-keys: |
+            ${{ runner.os }}-xcode-deriveddata-
+
+      - name: Build unsigned iOS IPA
+        run: |
+          set -eo pipefail
+          xcodebuild -workspace ios/CodaIOS.xcworkspace -scheme CodaIOS \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath ios-dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build
+          APP="$PWD/ios-dd/Build/Products/Release-iphoneos/CodaIOS.app"
+          test -d "$APP"
+          mkdir -p "$RUNNER_TEMP/payload/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/payload/Payload/"
+          (cd "$RUNNER_TEMP/payload" && zip -qry "$PWD/Coda-unsigned.ipa" Payload)
+          ls -la "$PWD/Coda-unsigned.ipa"
+
+      - name: Verify final file
+        run: test -f "$PWD/Coda-unsigned.ipa"
+
+      - name: Publish GitHub Release
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: ${{ env.RELEASE_TAG }}
+          files: Coda-unsigned.ipa
+
+      - name: Bark notification
+        if: always()
+        env:
+          BARK_KEY: ${{ secrets.BARK_KEY }}
+          JOB_STATUS: ${{ job.status }}
+          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$BARK_KEY" ]; then echo 'BARK_KEY is not configured' >&2; exit 1; fi
+          curl --fail-with-body --retry 3 --get \
+            --data-urlencode "title=GitHub Actions ${JOB_STATUS}" \
+            --data-urlencode "body=${GITHUB_REPOSITORY} run #${GITHUB_RUN_NUMBER}: ${RUN_URL}" \
+            "https://api.day.app/${BARK_KEY}"
