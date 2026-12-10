@@ -173,13 +173,13 @@ final class AccountStore: ObservableObject {
     }
 
     /// Refreshes the base platform and every other enabled one.
-    func refreshLibrary(force: Bool = true) async {
+    func refreshLibrary(force: Bool = true) async throws {
         async let others: Void = AggregateMode.shared.refresh(force: force)
-        await refreshActiveLibrary(force: force)
+        try await refreshActiveLibrary(force: force)
         await others
     }
 
-    private func refreshActiveLibrary(force: Bool) async {
+    private func refreshActiveLibrary(force: Bool) async throws {
         if provider != .netease { await refreshPlatformLibrary(force: force); return }
         guard let uid = authenticatedAccountID else { return }
         let authentication = NeteaseClient.shared.authenticationFingerprint
