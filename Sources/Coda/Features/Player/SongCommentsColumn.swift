@@ -127,7 +127,9 @@ struct SongCommentsColumn: View {
             .padding(.vertical, Theme.Spacing.control)
         }
         #if os(iOS)
-        .scrollDismissesKeyboard(.interactively)
+        if #available(iOS 16.0, *) {
+            .scrollDismissesKeyboard(.interactively)
+        }
         #endif
         .refreshable { await model.reload() }
     }
@@ -234,13 +236,17 @@ struct SongCommentsColumn: View {
                 HStack(alignment: .bottom, spacing: Theme.Spacing.control) {
                     if #available(iOS 16.0, *) {
                         TextField("写下你的感受…", text: $model.draft, axis: .vertical)
+                            .font(Theme.Typography.body)
+                            .lineLimit(1...4)
+                            .focused($isComposing)
+                            .disabled(model.isSubmitting)
                     } else {
                         TextField("写下你的感受…", text: $model.draft)
+                            .font(Theme.Typography.body)
+                            .lineLimit(1...4)
+                            .focused($isComposing)
+                            .disabled(model.isSubmitting)
                     }
-                        .font(Theme.Typography.body)
-                        .lineLimit(1...4)
-                        .focused($isComposing)
-                        .disabled(model.isSubmitting)
                         .padding(Theme.Spacing.control)
                         .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
                     Button {

@@ -479,7 +479,13 @@ struct MusicLibraryHeaderLayout<Eyebrow: View, Metadata: View, Actions: View>: V
                     actions()
                 }
             } else {
-                PlaylistActionLayout(spacing: Theme.Spacing.small) { actions() }
+                if #available(iOS 16.0, *) {
+                    PlaylistActionLayout(spacing: Theme.Spacing.small) { actions() }
+                } else {
+                    HStack(spacing: Theme.Spacing.small) {
+                        actions()
+                    }
+                }
             }
         }
         .font(Theme.Typography.body.weight(.semibold))

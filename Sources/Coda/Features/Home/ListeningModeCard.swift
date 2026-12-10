@@ -102,10 +102,14 @@ private enum ListeningModeBackdrop {
 
     static func image(of mode: String) -> Image {
         if let image = images[mode] { return image }
-        let renderer = ImageRenderer(content: artwork(ListeningModeMood(mode: mode)))
-        // Edges this soft need few pixels, and rendering them stays instant.
-        renderer.scale = 0.75
-        let image = renderer.cgImage.map { Image(decorative: $0, scale: 0.75) } ?? Image(systemName: "square.fill")
+        let image: Image
+        if #available(iOS 16.0, *) {
+            let renderer = ImageRenderer(content: artwork(ListeningModeMood(mode: mode)))
+            renderer.scale = 0.75
+            image = renderer.cgImage.map { Image(decorative: $0, scale: 0.75) } ?? Image(systemName: "square.fill")
+        } else {
+            image = Image(systemName: "square.fill")
+        }
         images[mode] = image
         return image
     }

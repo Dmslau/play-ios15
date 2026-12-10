@@ -34,12 +34,12 @@ enum QRLoginForeground {
         let deadline = Date().addingTimeInterval(seconds)
         var wasAway = false
         while Date() < deadline {
-            try await Task.sleep(for: .milliseconds(250))
+            try await Task.sleep(nanoseconds: 250_000_000)
             let active = UIApplication.shared.applicationState == .active
             if !active { wasAway = true } else if wasAway { break }
         }
         #else
-        try await Task.sleep(for: .seconds(seconds))
+        try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
         #endif
         try await wait()
     }
@@ -56,7 +56,7 @@ enum QRLoginForeground {
             group.addTask { @MainActor in
                 var wasAway = UIApplication.shared.applicationState != .active
                 while true {
-                    try await Task.sleep(for: .milliseconds(250))
+                    try await Task.sleep(nanoseconds: 250_000_000)
                     let active = UIApplication.shared.applicationState == .active
                     if !active { wasAway = true } else if wasAway { break }
                 }

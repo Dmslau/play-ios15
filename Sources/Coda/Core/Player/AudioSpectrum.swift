@@ -169,24 +169,28 @@ final class SpectrumOnsetMailbox: @unchecked Sendable {
         var melody: Float = 0
         var timestamp: TimeInterval = 0
     }
-    private let storage = OSAllocatedUnfairLock(initialState: Peaks())
+    /// iOS 15 兼容替代：OSAllocatedUnfairLock 是 iOS 16+，改用 NSLock。
+    private let storageLock = NSLock()
+    private var storage = Peaks()
 
     func publish(bass: Float, melody: Float, now: TimeInterval) -> Bool {
-        storage.withLockIfAvailable { peaks in
-            if now - peaks.timestamp > 0.15 { peaks = Peaks() }
-            peaks.bass = max(peaks.bass, bass)
-            peaks.melody = max(peaks.melody, melody)
-            if bass > 0 || melody > 0 { peaks.timestamp = now }
-            return true
-        } == true
+        storageLock.lock()
+        var peaks = storage
+        if now - peaks.timestamp > 0.15 { peaks = Peaks() }
+        peaks.bass = max(peaks.bass, bass)
+        peaks.melody = max(peaks.melody, melody)
+        if bass > 0 || melody > 0 { peaks.timestamp = now }
+        storage = peaks
+        storageLock.unlock()
+        return true
     }
 
     func take(now: TimeInterval) -> Peaks {
-        storage.withLock { peaks in
-            let result = now - peaks.timestamp <= 0.15 ? peaks : Peaks()
-            peaks = Peaks()
-            return result
-        }
+        storageLock.lock()
+        let result = now - storage.timestamp <= 0.15 ? storage : Peaks()
+        storage = Peaks()
+        storageLock.unlock()
+        return result
     }
 }
 

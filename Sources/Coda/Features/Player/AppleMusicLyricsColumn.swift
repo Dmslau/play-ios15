@@ -457,7 +457,7 @@ struct AppleMusicLyricsColumn: View {
         scroll(proxy, to: index, height: height, transaction: transaction)
         do {
             for _ in 0..<12 {
-                try await Task.sleep(for: .milliseconds(8))
+                try await Task.sleep(nanoseconds: 8_000_000)
                 guard movement?.id == current.id else { return }
                 if let offset = scrollGeometry.offset, let frame = scrollGeometry.frames[index],
                    abs(frame.minY + offset - (height - frame.height) * anchor.y) <= 1 {

@@ -30,7 +30,7 @@ struct PlatformPlaylistsView: View {
                 } else {
                     CardGrid {
                         ForEach(playlists) { playlist in
-                            NavigationLink(value: Destination.playlist(playlist.id)) {
+                            CompatNavigationLink(value: Destination.playlist(playlist.id)) {
                                 PlaylistCoverCard(playlist: playlist,
                                                   subtitle: String(localized: "\(playlist.trackCount) 首歌曲"))
                             }

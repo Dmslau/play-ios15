@@ -53,12 +53,6 @@ struct KaraokeLyricLine: PlatformViewRepresentable {
                     color: color, alignment: alignment, rounded: rounded,
                     revision: revision, playing: playing)
     }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: KaraokeLineView, context: Context) -> CGSize? {
-        KaraokeLineView.fittedSize(line: line, size: size, weight: weight,
-                                   alignment: alignment, rounded: rounded,
-                                   width: proposal.width)
-    }
     #endif
 }
 

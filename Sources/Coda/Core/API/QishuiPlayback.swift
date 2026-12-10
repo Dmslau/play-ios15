@@ -189,7 +189,7 @@ extension QishuiMusicAPI {
                 guard let job = self.playbackJobs[request], job.id == jobID else { return }
                 job.waiters.remove(waiter)
                 // Give a foreground switch time to take over the next track's prefetch.
-                try? await Task.sleep(for: .milliseconds(250))
+                try? await Task.sleep(nanoseconds: 250_000_000)
                 guard job.waiters.isEmpty, self.playbackJobs[request]?.id == jobID else { return }
                 self.playbackJobs[request] = nil
                 task.cancel()

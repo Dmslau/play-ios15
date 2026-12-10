@@ -13,9 +13,16 @@ struct StorageCapacityBar: View {
                 .progressViewStyle(SegmentedStorageProgressStyle(fractions: capacity.fractions(appBytes: appBytes), height: height))
                 .accessibilityLabel("设备存储占用")
                 .accessibilityValue(Text("已用 \(format(capacity.used))，共 \(format(capacity.total))"))
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: Theme.Spacing.component) { legend }
-                VStack(alignment: .leading, spacing: Theme.Spacing.small) { legend }
+            Group {
+                if #available(iOS 16.0, *) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: Theme.Spacing.component) { legend }
+                        VStack(alignment: .leading, spacing: Theme.Spacing.small) { legend }
+                    }
+                } else {
+                    // iOS 15：ViewThatFits 是 iOS 16+，降级为横向图例。
+                    HStack(spacing: Theme.Spacing.component) { legend }
+                }
             }
             .font(Theme.Typography.caption)
         }

@@ -529,7 +529,7 @@ final class ToastCenter: ObservableObject {
         dismissTask = Task {
             // Longer explanations stay long enough to be read.
             let lines = message.split(separator: "\n").count
-            try? await Task.sleep(for: .seconds(min(3 + 1.5 * Double(max(0, lines - 1)), 9)))
+            try? await Task.sleep(nanoseconds: UInt64(min(3 + 1.5 * Double(max(0, lines - 1)), 9) * 1_000_000_000))
             guard !Task.isCancelled else { return }
             current = nil
         }

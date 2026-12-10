@@ -641,8 +641,8 @@ final class PlayerService: ObservableObject {
     private func scheduleLyricsResync() {
         lyricsResync?.cancel()
         lyricsResync = Task { @MainActor [weak self] in
-            let deadline = ContinuousClock.now + .seconds(20)
-            while ContinuousClock.now < deadline {
+            let deadline = Date().addingTimeInterval(20)
+            while Date() < deadline {
                 guard !Task.isCancelled, let self else { return }
                 if self.pendingSeek == nil, !self.isBuffering, !self.isScrubbing,
                    self.engine.currentPlaybackTime != nil { break }

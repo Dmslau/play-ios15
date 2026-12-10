@@ -66,7 +66,7 @@ final class SyncService: ObservableObject {
             (PlayerService.shared.playbackSession, AccountStore.shared.authenticatedAccountID)
         },
         periodicRefreshSleep: @escaping @Sendable () async throws -> Void = {
-            try await Task.sleep(for: .seconds(20))
+            try await Task.sleep(nanoseconds: 20_000_000_000)
         }) {
         self.defaults = defaults
         loginSync = LoginSync()

@@ -136,7 +136,7 @@ final class QishuiPassportSession: NSObject, WKNavigationDelegate {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 navigation = continuation
                 navigationTimeout = Task { @MainActor [weak self] in
-                    do { try await Task.sleep(for: .seconds(20)) } catch { return }
+                    do { try await Task.sleep(nanoseconds: 20_000_000_000) } catch { return }
                     self?.web.stopLoading()
                     self?.finishNavigation(.failure(QishuiPassportError.initialization))
                 }

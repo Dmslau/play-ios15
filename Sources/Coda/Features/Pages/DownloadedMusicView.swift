@@ -84,8 +84,22 @@ struct DownloadedMusicView: View {
             await downloads.refreshLibrary()
             refreshGate.finish(ticket, success: true)
         }
-        .toolbar {
-            if !trackLayout.usesPanel || isSelecting {
+        #if os(iOS)
+        if #available(iOS 16.0, *) {
+            .toolbar {
+                if !trackLayout.usesPanel || isSelecting {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button(isSelecting ? String(localized: "完成") : String(localized: "选择")) {
+                            selectedIDs = []
+                            isSelecting.toggle()
+                        }
+                        .disabled(isRemoving || (!isSelecting && displayed.isEmpty))
+                        .accessibilityIdentifier("select-downloads")
+                    }
+                }
+            }
+        } else {
+            .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button(isSelecting ? String(localized: "完成") : String(localized: "选择")) {
                         selectedIDs = []
@@ -96,6 +110,7 @@ struct DownloadedMusicView: View {
                 }
             }
         }
+        #endif
         .onChange(of: displayed.map(\.id)) { ids in
             selectedIDs.formIntersection(ids)
             if ids.isEmpty { isSelecting = false }
@@ -148,27 +163,36 @@ struct DownloadedMusicView: View {
     }
 
     private func header(tracks: [Track]) -> some View {
-        ViewThatFits(in: .horizontal) {
+        if #available(iOS 16.0, *) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.Spacing.small) {
+                    songCount(tracks: tracks)
+                    Spacer(minLength: 12)
+                    actionRow(tracks: tracks)
+                }
+                VStack(alignment: .leading, spacing: Theme.Spacing.control) {
+                    songCount(tracks: tracks)
+                    ViewThatFits(in: .horizontal) {
+                        actionRow(tracks: tracks)
+                        VStack(alignment: .leading, spacing: Theme.Spacing.small) {
+                            downloadQueueButton
+                            playAllButton(tracks: tracks)
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
             HStack(spacing: Theme.Spacing.small) {
                 songCount(tracks: tracks)
                 Spacer(minLength: 12)
                 actionRow(tracks: tracks)
             }
-            VStack(alignment: .leading, spacing: Theme.Spacing.control) {
-                songCount(tracks: tracks)
-                ViewThatFits(in: .horizontal) {
-                    actionRow(tracks: tracks)
-                    VStack(alignment: .leading, spacing: Theme.Spacing.small) {
-                        downloadQueueButton
-                        playAllButton(tracks: tracks)
-                    }
-                }
-            }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, Theme.Layout.contentInset)
-        .pageHeaderTopPadding(Theme.Spacing.control)
     }
+    .padding(.horizontal, Theme.Layout.contentInset)
+    .pageHeaderTopPadding(Theme.Spacing.control)
 
     private func songCount(tracks: [Track]) -> some View {
         Text("已下载 \(tracks.count) 首")

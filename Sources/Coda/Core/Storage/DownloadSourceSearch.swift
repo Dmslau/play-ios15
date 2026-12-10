@@ -260,8 +260,7 @@ final class DownloadSourceSearch: ObservableObject {
     /// Asks the script for one tier's address and reads its first bytes.
     nonisolated static func check(platform: String, token: String, info: [String: Any], runtime: LXScriptRuntime,
                                   duration: TimeInterval) async -> DownloadCandidateResult {
-        let clock = ContinuousClock()
-        let start = clock.now
+        let start = Date()
         do {
             let address = try await runtime.musicURL(platform: platform, quality: token, musicInfo: info)
             guard let url = LXScriptRuntime.url(address), url.host != nil,

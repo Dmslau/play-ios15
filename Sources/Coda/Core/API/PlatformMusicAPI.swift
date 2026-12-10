@@ -22,7 +22,7 @@ final class PlatformMusicAPI {
     private var catalogLoad: Task<Catalog, Never>?
     private let catalogWriter = DispatchQueue(label: "wow.caicai.coda.platform-catalog", qos: .utility)
     private var saveTask: Task<Void, Never>?
-    private var saveAfter: ContinuousClock.Instant = .now
+    private var saveAfter: DispatchTime = .now
     private var qqFMAccount: String?
     private var qqFMPage = 1
     private var qqFMRequest: UUID?
@@ -88,9 +88,12 @@ final class PlatformMusicAPI {
         saveTask = Task { [weak self] in
             guard let self else { return }
             repeat {
-                do { try await Task.sleep(until: self.saveAfter, clock: .continuous) }
+                do {
+                    let delay = max(0, saveAfter.uptimeNanoseconds - DispatchTime.now().uptimeNanoseconds)
+                    try await Task.sleep(nanoseconds: UInt64(delay))
+                }
                 catch { self.saveTask = nil; return }
-            } while ContinuousClock.now < self.saveAfter
+            } while DispatchTime.now() < self.saveAfter
             self.saveTask = nil
             // Capture the value on the main actor and write snapshots in order.
             self.catalogWriter.async { [url = self.url, snapshot = self.catalog] in

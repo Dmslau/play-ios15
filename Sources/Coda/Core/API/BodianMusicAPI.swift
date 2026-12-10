@@ -568,7 +568,7 @@ final class BodianMusicAPI {
     }
 
     nonisolated static func lyricResponse(_ content: String) -> LyricResponse {
-        let factors = content.firstMatch(of: #/\[kuwo:([0-7]+)\]/#).flatMap { Int($0.output.1, radix: 8) } ?? 11
+        let factors = regexFirstGroup(content, #"\[kuwo:([0-7]+)"#).flatMap { Int($0.groups[0], radix: 8) } ?? 11
         var lrc: [String] = [], translation: [String] = [], yrc: [String] = []
         var seenTimes = Set<Int>()
         var wordTiming = true
@@ -578,7 +578,7 @@ final class BodianMusicAPI {
                   let minutes = Int(head.output.1), let seconds = Double(head.output.2) else { continue }
             let start = minutes * 60_000 + Int((seconds * 1000).rounded())
             let body = String(line[head.range.upperBound...])
-            let words = body.matches(of: #/<(-?\d+),(-?\d+)>([^<]*)/#)
+            let words = regexGroups(String(body), #"<(-?\d+),(-?\d+)>([^<]*)"#)
             let plain = words.isEmpty ? body : words.map { String($0.output.3) }.joined()
             let stamp = String(line[head.range])
             // A repeated timestamp carries that line's translation.
@@ -591,9 +591,9 @@ final class BodianMusicAPI {
             var timed: [String] = []
             var end = start
             for word in words {
-                guard let a = Int(word.output.1), let b = Int(word.output.2),
+                guard let a = Int(word.groups[0]), let b = Int(word.groups[1]),
                       let timing = decodeWordTiming(a, b, factors: factors) else { wordTiming = false; break }
-                timed.append("(\(start + timing.start),\(timing.duration),0)\(word.output.3)")
+                timed.append("(\(start + timing.start),\(timing.duration),0)\(word.groups[2])")
                 end = max(end, start + timing.start + timing.duration)
             }
             if wordTiming, !timed.isEmpty { yrc.append("[\(start),\(end - start)]\(timed.joined())") }
@@ -603,6 +603,25 @@ final class BodianMusicAPI {
         return LyricResponse(lrc: .init(lyric: text), tlyric: translation.isEmpty ? nil : .init(lyric: translation.joined(separator: "\n")),
                              romalrc: nil, yrc: wordTiming && !yrc.isEmpty ? .init(lyric: yrc.joined(separator: "\n")) : nil,
                              ytlrc: nil, yromalrc: nil, lyricUser: nil, transUser: nil, nolyric: empty, uncollected: nil)
+    }
+
+    /// iOS 15 兼容的正则辅助：用 NSRegularExpression 替代 iOS 16+ 的 Regex / firstMatch(of:) / matches(of:) / .output。
+    private static func regexGroups(_ text: String, _ pattern: String) -> [(match: Substring, range: Range<String.Index>, groups: [Substring])] {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let range = NSRange(text.startIndex..., in: text)
+        return regex.matches(in: text, range: range).compactMap { match in
+            guard let r = Range(match.range, in: text) else { return nil }
+            var groups: [Substring] = []
+            for i in 1..<match.numberOfRanges {
+                let ri = match.range(at: i)
+                groups.append(ri.location == NSNotFound ? Substring("") : text[Range(ri, in: text)!])
+            }
+            return (text[r], r, groups)
+        }
+    }
+
+    private static func regexFirstGroup(_ text: String, _ pattern: String) -> (match: Substring, range: Range<String.Index>, groups: [Substring])? {
+        regexGroups(text, pattern).first
     }
 
     // MARK: Normalization

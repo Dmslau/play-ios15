@@ -236,7 +236,7 @@ struct PlatformLoginSheet: View {
             } catch let error where QRLoginForeground.isTransient(error) {
                 failures += 1
                 if failures >= Self.maxTransientFailures { throw error }
-                try await Task.sleep(for: .seconds(2))
+                try await Task.sleep(nanoseconds: 2_000_000_000)
             } catch {
                 pending = nil
                 throw error

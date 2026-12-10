@@ -13,7 +13,16 @@ struct AboutSections<LicensesRoute: Hashable>: View {
             AboutHeader(info: info)
 
             Group {
-                LabeledContent { Text(info.version) } label: { Label("版本", systemImage: "number") }
+                if #available(iOS 16.0, *) {
+                    LabeledContent { Text(info.version) } label: { Label("版本", systemImage: "number") }
+                } else {
+                    // iOS 15：LabeledContent 是 iOS 16+，降级为横向标签行。
+                    HStack {
+                        Label("版本", systemImage: "number")
+                        Spacer()
+                        Text(info.version)
+                    }
+                }
             }
             .textSelection(.enabled)
 

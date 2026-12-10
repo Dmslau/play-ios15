@@ -32,4 +32,22 @@ struct CompatNavigationStackPath<Path: Hashable, Content: View>: View {
         }
     }
 }
+
+/// iOS 15 兼容导航链接。
+///
+/// `NavigationLink.init(value:label:)` 是 iOS 16.0+ 的 API，且依赖
+/// `navigationDestination(for:)` 来解析目的地。在 iOS 15 上退化为仅渲染标签，
+/// 点击不产生导航（`navigationDestination` 在 iOS 15 上不可用，属于可接受降级）。
+struct CompatNavigationLink<Value: Hashable, Label: View>: View {
+    let value: Value
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        if #available(iOS 16.0, *) {
+            NavigationLink(value: value, label: label)
+        } else {
+            label()
+        }
+    }
+}
 #endif

@@ -31,8 +31,18 @@ struct DownloadSourcePicker: View {
                 }
                 Section {
                     Button { download(quality: settings.preferredDownloadQuality) } label: {
-                        LabeledContent("自动选择音源", value: settings.preferredDownloadQuality.displayName)
+                        if #available(iOS 16.0, *) {
+                            LabeledContent("自动选择音源", value: settings.preferredDownloadQuality.displayName)
+                                .contentShape(Rectangle())
+                        } else {
+                            // iOS 15：LabeledContent 是 iOS 16+，降级为横向标签行。
+                            HStack {
+                                Text("自动选择音源")
+                                Spacer()
+                                Text(settings.preferredDownloadQuality.displayName).foregroundStyle(.secondary)
+                            }
                             .contentShape(Rectangle())
+                        }
                     }
                     .buttonStyle(.plain)
                     DownloadQualityMenu(title: "按指定音质自动选择", showsIcon: false) { download(quality: $0) }

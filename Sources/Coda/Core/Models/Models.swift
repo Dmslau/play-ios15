@@ -507,7 +507,7 @@ struct RecentSongPlayRecord: Decodable, Hashable, Identifiable {
 
 enum Formatters {
     private static var usesChineseUnits: Bool {
-        Locale.current.language.languageCode?.identifier == "zh"
+        Locale.current.languageCode == "zh"
     }
 
     static func playCount(_ count: Int) -> String {

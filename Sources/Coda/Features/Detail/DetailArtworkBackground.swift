@@ -157,7 +157,9 @@ struct DetailArtworkBackground: ViewModifier {
                         value: usesArtworkBackground ? palette.background : nil)
             .environment(\.colorScheme, usesArtworkBackground ? (foregroundScheme ?? systemScheme) : systemScheme)
             #if os(iOS)
-            .toolbarColorScheme(usesArtworkBackground ? (foregroundScheme ?? systemScheme) : systemScheme, for: .navigationBar, .tabBar)
+            if #available(iOS 16.0, *) {
+                .toolbarColorScheme(usesArtworkBackground ? (foregroundScheme ?? systemScheme) : systemScheme, for: .navigationBar, .tabBar)
+            }
             #endif
             .task(id: "\(artworkURL ?? ""):\(usesArtworkBackground)") {
                 guard usesArtworkBackground,

@@ -23,10 +23,14 @@ struct LibraryStackIcon: View {
 
     /// The glyph rasterized once in black; tinted at display time.
     @MainActor private static let templateImage: CGImage = {
-        let renderer = ImageRenderer(content: GlyphShape().fill(Color.black)
-            .frame(width: renderSize, height: renderSize))
-        renderer.scale = renderScale
-        if let image = renderer.cgImage { return image }
+        let size = CGSize(width: renderSize, height: renderSize)
+        if #available(iOS 16.0, *) {
+            let renderer = ImageRenderer(content: GlyphShape().fill(Color.black)
+                .frame(width: renderSize, height: renderSize))
+            renderer.scale = renderScale
+            if let image = renderer.cgImage { return image }
+        }
+        if let image = cgImage(rendering: GlyphShape(), size: size, scale: renderScale) { return image }
         let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
                                 space: CGColorSpaceCreateDeviceRGB(),
                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -107,6 +111,21 @@ struct LibraryStackIcon: View {
     }
 }
 
+/// iOS 15 兼容：ImageRenderer 是 iOS 16+/macOS 13+，在旧系统上用 Core Graphics
+/// 把一个 Shape 直接光栅化为 CGImage，避免编译错误。
+private static func cgImage<Shape: SwiftUI.Shape>(rendering shape: Shape, size: CGSize, scale: CGFloat) -> CGImage? {
+    let w = max(1, Int(size.width * scale)), h = max(1, Int(size.height * scale))
+    guard let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+    context.scaleBy(x: scale, y: scale)
+    let path = shape.path(in: CGRect(origin: .zero, size: size)).cgPath
+    context.addPath(path)
+    context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+    context.fillPath()
+    return context.makeImage()
+}
+
 /// Navigation symbols shared by the tab bars and the sidebar.
 enum NavigationSymbol {
     /// Marker name for the custom 音乐库 glyph; `NavigationIcon` draws it.
@@ -132,9 +151,16 @@ struct NavigationIcon: View {
 extension LibraryStackIcon {
     /// Template bitmap for system tab bars, which only accept images.
     @MainActor static let tabBarImage: UIImage = {
-        let renderer = ImageRenderer(content: GlyphShape().fill(Color.black).frame(width: 27, height: 27))
-        renderer.scale = 3
-        return (renderer.uiImage ?? UIImage()).withRenderingMode(.alwaysTemplate)
+        let size = CGSize(width: 27, height: 27)
+        if #available(iOS 16.0, *) {
+            let renderer = ImageRenderer(content: GlyphShape().fill(Color.black).frame(width: 27, height: 27))
+            renderer.scale = 3
+            return (renderer.uiImage ?? UIImage()).withRenderingMode(.alwaysTemplate)
+        }
+        if let cg = cgImage(rendering: GlyphShape(), size: size, scale: 3) {
+            return UIImage(cgImage: cg).withRenderingMode(.alwaysTemplate)
+        }
+        return UIImage().withRenderingMode(.alwaysTemplate)
     }()
 }
 #endif

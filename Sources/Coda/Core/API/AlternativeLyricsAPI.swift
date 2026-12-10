@@ -466,10 +466,10 @@ enum AlternativeLyricsAPI {
         var lrc: [String] = [], yrc: [String] = [], translatedLRC: [String] = []
         for raw in text.components(separatedBy: .newlines) {
             let line = raw.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\u{feff}", with: "")
-            guard let head = line.firstMatch(of: #/^\[(\d+),(\d+)\]/#), let start = Int(head.output.1) else { continue }
-            let words = line.matches(of: #/<(\d+),(\d+),\d+>(.*?)(?=<\d+,\d+,\d+>|$)/#)
+            guard let head = regexFirstGroup(line, #"^\[(\d+),(\d+)\]"#), let start = Int(head.groups[0]) else { continue }
+            let words = regexGroups(line, #"<(\d+),(\d+),\d+>(.*?)(?=<\d+,\d+,\d+>|$)"#)
             guard !words.isEmpty else { continue }
-            let plain = words.map { String($0.output.3) }.joined()
+            let plain = words.map { String($0.groups[2]) }.joined()
             let timestamp = String(format: "[%02d:%02d.%03d]", start / 60000, start / 1000 % 60, start % 1000)
             // KRC translations align by lyric-line index, including empty or
             // “//” placeholders. Never compact them before matching timestamps.
@@ -489,6 +489,25 @@ enum AlternativeLyricsAPI {
         return try response(lrc: lrc.joined(separator: "\n"),
                             translation: translatedLRC.isEmpty ? nil : translatedLRC.joined(separator: "\n"),
                             yrc: yrc.joined(separator: "\n"))
+    }
+
+    /// iOS 15 兼容的正则辅助：用 NSRegularExpression 替代 iOS 16+ 的 Regex / firstMatch(of:) / matches(of:) / .output。
+    private static func regexGroups(_ text: String, _ pattern: String) -> [(match: Substring, groups: [Substring])] {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let range = NSRange(text.startIndex..., in: text)
+        return regex.matches(in: text, range: range).compactMap { match in
+            guard let r = Range(match.range, in: text) else { return nil }
+            var groups: [Substring] = []
+            for i in 1..<match.numberOfRanges {
+                let ri = match.range(at: i)
+                groups.append(ri.location == NSNotFound ? Substring("") : text[Range(ri, in: text)!])
+            }
+            return (text[r], groups)
+        }
+    }
+
+    private static func regexFirstGroup(_ text: String, _ pattern: String) -> (match: Substring, groups: [Substring])? {
+        regexGroups(text, pattern).first
     }
 
     private static func krcTranslations(_ text: String) -> [String?] {

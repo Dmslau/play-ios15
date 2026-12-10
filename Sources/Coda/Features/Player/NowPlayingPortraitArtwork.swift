@@ -58,7 +58,7 @@ struct NowPlayingPortraitArtwork: View {
         await Task.yield()
         guard !Task.isCancelled else { return }
         withAnimation(.easeOut(duration: 0.17)) { bounceScale = 1.055 }
-        do { try await Task.sleep(for: .milliseconds(170)) }
+        do { try await Task.sleep(nanoseconds: 170_000_000) }
         catch { return }
         guard !Task.isCancelled else { return }
         if #available(iOS 17, *) {

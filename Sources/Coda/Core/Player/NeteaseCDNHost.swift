@@ -36,7 +36,9 @@ enum NeteaseCDNHost {
         var answeredAt: TimeInterval?
     }
 
-    private static let hosts = OSAllocatedUnfairLock(initialState: [String: HostState]())
+    /// iOS 15 兼容替代：OSAllocatedUnfairLock 是 iOS 16+，改用 NSLock。
+    private static let hostsLock = NSLock()
+    private static var hosts = [String: HostState]()
 
     /// `url` on the twin CDN host (`m801` <-> `m801c`), or nil when `url` is not
     /// a NetEase audio CDN URL.
@@ -114,9 +116,9 @@ enum NeteaseCDNHost {
     /// `url`'s host answered: it is reachable again.
     static func markReachable(_ url: URL, now: TimeInterval = uptime) {
         guard alternate(for: url) != nil, let host = url.host?.lowercased() else { return }
-        hosts.withLock { table in
-            table[host] = HostState(failedAt: nil, answeredAt: now)
-        }
+        hostsLock.lock()
+        hosts[host] = HostState(failedAt: nil, answeredAt: now)
+        hostsLock.unlock()
     }
 
     /// `url`, or its twin when `url`'s host failed recently and the twin has

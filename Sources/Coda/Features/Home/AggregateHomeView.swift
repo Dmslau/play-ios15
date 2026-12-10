@@ -307,7 +307,7 @@ private struct AggregateSectionView: View {
                 openDestination(.aggregate(.discovery(provider, slot)))
             }
             HomeCoverShelf(items: playlists, cardWidth: HomeLayout.coverSize) { playlist in
-                NavigationLink(value: Destination.playlist(playlist.id)) {
+                CompatNavigationLink(value: Destination.playlist(playlist.id)) {
                     PlaylistCoverCard(playlist: playlist,
                                       subtitle: slot == .radios ? playlist.copywriter ?? playlist.creator?.nickname : nil,
                                       size: HomeLayout.coverSize, cornerRadius: HomeLayout.coverCornerRadius)
@@ -323,7 +323,7 @@ private struct AggregateSectionView: View {
                 openDestination(.aggregate(.albums(provider)))
             }
             HomeCoverShelf(items: albums, cardWidth: HomeLayout.coverSize) { album in
-                NavigationLink(value: Destination.album(album.id)) {
+                CompatNavigationLink(value: Destination.album(album.id)) {
                     CoverCardBody(coverURL: album.picUrl?.resizedImageURL(384), title: album.name,
                                   subtitle: album.artistName, size: HomeLayout.coverSize,
                                   cornerRadius: HomeLayout.coverCornerRadius, reservesTitleSpace: true)
@@ -341,7 +341,7 @@ private struct AggregateSectionView: View {
             ProfileDetailCoverShelf(itemCount: artists.count, resetKey: artists.first?.id,
                                     circularCover: true) { visibleCount in
                 ForEach(artists.prefix(visibleCount)) { artist in
-                    NavigationLink(value: Destination.artist(artist.id)) {
+                    CompatNavigationLink(value: Destination.artist(artist.id)) {
                         ProfileDetailArtistCardBody(artist: artist)
                     }
                     .buttonStyle(.interactiveCard)
@@ -478,19 +478,19 @@ struct AggregatePageView: View {
         switch page {
         case .albums:
             ForEach(home?.albums ?? []) { album in
-                NavigationLink(value: Destination.album(album.id)) {
+                CompatNavigationLink(value: Destination.album(album.id)) {
                     CoverCardBody(coverURL: album.picUrl?.resizedImageURL(384), title: album.name, subtitle: album.artistName)
                 }
                 .buttonStyle(.cardPress)
             }
         case .artists:
             ForEach(home?.artists ?? []) { artist in
-                NavigationLink(value: Destination.artist(artist.id)) { ProfileDetailArtistCardBody(artist: artist) }
+                CompatNavigationLink(value: Destination.artist(artist.id)) { ProfileDetailArtistCardBody(artist: artist) }
                     .buttonStyle(.cardPress)
             }
         case .discovery(_, let slot):
             ForEach(home?.playlists(in: slot) ?? []) { playlist in
-                NavigationLink(value: Destination.playlist(playlist.id)) {
+                CompatNavigationLink(value: Destination.playlist(playlist.id)) {
                     PlaylistCoverCard(playlist: playlist, subtitle: playlist.copywriter ?? playlist.creator?.nickname)
                 }
                 .buttonStyle(.cardPress)

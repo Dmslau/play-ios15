@@ -376,7 +376,7 @@ struct NowPlayingView: View {
             .task(id: portraitControlsActivityGeneration) {
                 guard !showsArtwork, player.isPlaying, usesPortraitLyricsInterface, !portraitControlsCollapsed,
                       !playerVoiceOverEnabled, !portraitControlsInteractionActive else { return }
-                do { try await Task.sleep(for: .seconds(3)) }
+                do { try await Task.sleep(nanoseconds: 3_000_000_000) }
                 catch { return }
                 guard !Task.isCancelled, usesPortraitLyricsInterface else { return }
                 setPortraitControlsVisible(false)
@@ -532,11 +532,11 @@ struct NowPlayingView: View {
         .task(id: PortraitLyricsEntranceID(expanded: showsArtwork, trackID: trackID, prepared: lyricsPrepared)) {
             guard !showsArtwork, !portraitLyricsEntrancePresented else { return }
             await Task.yield()
-            let start = portraitLyricsEntranceStartedAt ?? .now
-            let deadline = start.advanced(by: .seconds(reducePlayerMotion ? 0 : lyricsPrepared ? 0.07 : 0.35))
+            let start = portraitLyricsEntranceStartedAt ?? Date()
+            let deadline = start.addingTimeInterval(reducePlayerMotion ? 0 : lyricsPrepared ? 0.07 : 0.35)
             do {
-                let remaining = ContinuousClock.now.duration(to: deadline)
-                if remaining > .zero { try await Task.sleep(for: remaining) }
+                let remaining = deadline.timeIntervalSinceNow
+                if remaining > 0 { try await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000)) }
                 try Task.checkCancellation()
             } catch { return }
             portraitLyricsEntrancePresented = true

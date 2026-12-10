@@ -231,7 +231,11 @@ private struct LegacyIPadKeyboardObserver: UIViewRepresentable {
 
 struct IPadSplitStyle: ViewModifier {
     func body(content: Content) -> some View {
-        content.navigationSplitViewStyle(.balanced)
+        if #available(iOS 16.0, *) {
+            content.navigationSplitViewStyle(.balanced)
+        } else {
+            content
+        }
     }
 }
 

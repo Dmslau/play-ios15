@@ -235,7 +235,9 @@ struct PhoneCoverFlow: View {
         flowContent(items)
             .clipped()
             .statusBarHidden()
-            .persistentSystemOverlays(.hidden)
+            if #available(iOS 16.0, *) {
+                .persistentSystemOverlays(.hidden)
+            }
             .transition(.opacity)
             .onAppear {
                 // A search field underneath must not keep the keyboard up.
@@ -550,7 +552,7 @@ struct PhoneCoverFlow: View {
             // `navigate` has set the push's direction.
             flip.slideAway(forward: PageSlideDirection.leavingForward)
             // Not cancelled by the removal, so the transition is always let go of.
-            try? await Task.sleep(for: .seconds(CoverFlowFlip.Timing.slide + 1))
+            try? await Task.sleep(nanoseconds: UInt64((CoverFlowFlip.Timing.slide + 1) * 1_000_000_000))
             release()
             // Still here, if nothing took the page away: the row comes back.
             settle(on: page)

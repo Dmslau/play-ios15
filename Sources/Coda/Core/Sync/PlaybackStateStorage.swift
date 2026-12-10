@@ -10,27 +10,31 @@ enum PlaybackStateStorage {
         var snapshots: [URL: () throws -> Data] = [:]
         var scheduled = false
     }
-    private static let pending = OSAllocatedUnfairLock(initialState: Pending())
+    /// iOS 15 兼容替代：OSAllocatedUnfairLock 是 iOS 16+，改用 NSLock。
+    private static let pendingLock = NSLock()
+    private static var pending = Pending()
 
     static func save<T: Encodable>(_ state: T, to url: URL) {
-        let schedule = pending.withLock {
-            $0.snapshots[url] = { try JSONEncoder().encode(state) }
-            guard !$0.scheduled else { return false }
-            $0.scheduled = true
-            return true
+        var schedule = false
+        pendingLock.lock()
+        pending.snapshots[url] = { try JSONEncoder().encode(state) }
+        if !pending.scheduled {
+            pending.scheduled = true
+            schedule = true
         }
+        pendingLock.unlock()
         if schedule {
             queue.asyncAfter(deadline: .now() + .milliseconds(150)) { writePending() }
         }
     }
 
     private static func writePending() {
-        let snapshots = pending.withLock {
-            let snapshots = $0.snapshots
-            $0.snapshots.removeAll(keepingCapacity: true)
-            $0.scheduled = false
-            return snapshots
-        }
+        let snapshots: [URL: () throws -> Data]
+        pendingLock.lock()
+        snapshots = pending.snapshots
+        pending.snapshots.removeAll(keepingCapacity: true)
+        pending.scheduled = false
+        pendingLock.unlock()
         for (url, encode) in snapshots {
             do {
                 try encode().write(to: url, options: .atomic)

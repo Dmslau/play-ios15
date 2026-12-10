@@ -36,12 +36,24 @@ struct StorageSpaceSections: View {
                 }
                 .padding(.vertical, Theme.Spacing.tight)
 
-                LabeledContent {
-                    Text(model.snapshot.map { format($0.appBytes) } ?? "—")
-                        .font(Theme.Typography.body.weight(.semibold)).monospacedDigit()
-                } label: {
-                    Label(model.snapshot?.partial == true ? String(localized: "已统计的 Coda 占用") : String(localized: "Coda 占用"),
-                          systemImage: "internaldrive")
+                if #available(iOS 16.0, *) {
+                    LabeledContent {
+                        Text(model.snapshot.map { format($0.appBytes) } ?? "—")
+                            .font(Theme.Typography.body.weight(.semibold)).monospacedDigit()
+                    } label: {
+                        Label(model.snapshot?.partial == true ? String(localized: "已统计的 Coda 占用") : String(localized: "Coda 占用"),
+                              systemImage: "internaldrive")
+                    }
+                } else {
+                    // iOS 15：LabeledContent 是 iOS 16+，降级为横向标签行。
+                    HStack {
+                        Label(model.snapshot?.partial == true ? String(localized: "已统计的 Coda 占用") : String(localized: "Coda 占用"),
+                              systemImage: "internaldrive")
+                        Spacer()
+                        Text(model.snapshot.map { format($0.appBytes) } ?? "—")
+                            .font(Theme.Typography.body.weight(.semibold)).monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 Button(action: onManageDownloads) {

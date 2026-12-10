@@ -48,7 +48,9 @@ struct IOSInlinePlaybackQueueView: View {
                     .listRowBackground(Color.clear)
             }
             .listStyle(.plain)
-            .scrollContentBackground(.hidden)
+            if #available(iOS 16.0, *) {
+                .scrollContentBackground(.hidden)
+            }
             #if os(iOS)
             .environment(\.editMode, .constant(.active))
             #endif

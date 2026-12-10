@@ -24,12 +24,12 @@ final class AggregateSearch: ObservableObject {
 
     private let providers: @MainActor () -> [MusicProvider]
     private let fetch: Fetch
-    private let grace: Duration
+    private let grace: Double
     private let canPlay: @MainActor (Track) -> Bool
     private var session: Session?
 
     init(providers: @escaping @MainActor () -> [MusicProvider] = { AggregateMode.shared.searchProviders },
-         grace: Duration = .milliseconds(2_500),
+         grace: Double = 2.5,
          canPlay: @escaping @MainActor (Track) -> Bool = AggregateSearch.isPlayable,
          fetch: @escaping Fetch = AggregateSearch.request) {
         self.providers = providers
@@ -202,7 +202,7 @@ final class AggregateFeed<Item: Identifiable> where Item.ID == Int {
     private(set) var failed: Set<MusicProvider> = []
     private let providers: [MusicProvider]
     private let pageSize: Int
-    private let grace: Duration
+    private let grace: Double
     private let mergesWithinProvider: Bool
     private let identity: (Item) -> SearchIdentity?
     private let prefers: @MainActor (Item) -> Bool
@@ -271,7 +271,7 @@ final class AggregateFeed<Item: Identifiable> where Item.ID == Int {
         hasResponse = false
         for provider in providers where inflight[provider] == nil && sources[provider]?.hasMore == true { start(provider) }
         let timer = Task { [grace] in
-            try? await Task.sleep(for: grace)
+            try? await Task.sleep(nanoseconds: UInt64(grace * 1_000_000_000))
             guard !Task.isCancelled else { return }
             graceElapsed = true
             signal()

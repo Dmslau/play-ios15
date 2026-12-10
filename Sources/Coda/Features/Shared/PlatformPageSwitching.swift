@@ -72,7 +72,7 @@ extension View {
     /// Finds the page on the other platforms once it has stayed open for a moment.
     func preparesPlatforms(of page: PlatformPage) -> some View {
         task(id: page.id) {
-            guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+            guard (try? await Task.sleep(nanoseconds: 1_000_000_000)) != nil else { return }
             await PlatformPages.shared.prepare(page)
         }
     }

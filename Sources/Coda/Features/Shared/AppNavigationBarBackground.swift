@@ -159,25 +159,27 @@ private struct AppRootNavigationTitle: ViewModifier {
     func body(content: Content) -> some View {
         content
             #if os(iOS)
-            // Still named for pushed pages' back buttons.
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(drawsTitle ? .inline : .large)
-            .environment(\.appTabRootTitle, drawsTitle ? title : nil)
-            .toolbar {
-                if drawsTitle {
-                    ToolbarItem(placement: .principal) {
-                        Text(title)
-                            .font(.headline)
-                            .opacity(mainTitleHidden ? 1 : 0)
-                            .animation(.easeInOut(duration: 0.2), value: mainTitleHidden)
-                            .accessibilityHidden(!mainTitleHidden)
+            if #available(iOS 16.0, *) {
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(drawsTitle ? .inline : .large)
+                .environment(\.appTabRootTitle, drawsTitle ? title : nil)
+                .toolbar {
+                    if drawsTitle {
+                        ToolbarItem(placement: .principal) {
+                            Text(title)
+                                .font(.headline)
+                                .opacity(mainTitleHidden ? 1 : 0)
+                                .animation(.easeInOut(duration: 0.2), value: mainTitleHidden)
+                                .accessibilityHidden(!mainTitleHidden)
+                        }
                     }
                 }
+                .toolbarBackground(drawsTitle && !mainTitleHidden ? .hidden : .automatic, for: .navigationBar)
+            } else {
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .environment(\.appTabRootTitle, drawsTitle ? title : nil)
             }
-            // While the title shows under the bar, the bar draws nothing over
-            // it, like UIKit's large-title scroll edge; one API for every release.
-            .toolbarBackground(drawsTitle && !mainTitleHidden ? .hidden : .automatic,
-                               for: .navigationBar)
             #else
             .navigationTitle(compactWindowLayout ? "" : title)
             .toolbar {
@@ -206,8 +208,10 @@ private struct AppNavigationBarBackground: ViewModifier {
     func body(content: Content) -> some View {
         titleTracking(content)
             #if os(iOS)
-            .toolbarRole(.navigationStack)
-            .toolbar(phoneLayout.isEnabled && !phoneLandscapeChrome ? .visible : .hidden, for: .navigationBar)
+            if #available(iOS 16.0, *) {
+                .toolbarRole(.navigationStack)
+                .toolbar(phoneLayout.isEnabled && !phoneLandscapeChrome ? .visible : .hidden, for: .navigationBar)
+            }
             .modifier(PhoneNavigationGlass(backgroundColor: pageBackground))
             #else
             // MainWindowConfigurator controls NSToolbar visibility. Hiding the

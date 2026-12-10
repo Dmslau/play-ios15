@@ -61,20 +61,28 @@ private struct PageFormStyleModifier: ViewModifier {
 /// footers, matching the native grouped form without its maximum width.
 private struct PageGroupedFormStyle: FormStyle {
     func makeBody(configuration: Configuration) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                ForEach(sections: configuration.content) { section in
-                    PageFormSection(section: section)
+        let base: AnyView = AnyView(
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    ForEach(sections: configuration.content) { section in
+                        PageFormSection(section: section)
+                    }
+                    PlayerClearanceSpacer()
                 }
-                PlayerClearanceSpacer()
+                .padding(.horizontal, 24)
+                .padding(.top, 16)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 16)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .toggleStyle(PageFormToggleStyle())
+            .labelStyle(PageFormLabelStyle())
+        )
+        if #available(iOS 16.0, *) {
+            return base.labeledContentStyle(PageFormLabeledContentStyle())
+        } else {
+            // iOS 15：labeledContentStyle 是 iOS 16+，保留默认样式。
+            return base
         }
-        .toggleStyle(PageFormToggleStyle())
-        .labelStyle(PageFormLabelStyle())
-        .labeledContentStyle(PageFormLabeledContentStyle())
+    }
         // The native grouped form draws menus as plain rows, not pop-up buttons.
         .menuStyle(.borderlessButton)
     }

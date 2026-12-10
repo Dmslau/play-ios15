@@ -46,13 +46,13 @@ private struct MacInteractiveCardStyle: ButtonStyle {
 
 enum PulsePress {
     /// How long a quick tap shows the dip before the action runs.
-    static let pulseDuration: Duration = .milliseconds(110)
+    static let pulseDuration: TimeInterval = 0.11
     /// Opening actions wait this long so the dip is seen before the push.
     /// macOS shows presses through hover and mouse-down, so it opens at once.
     #if os(iOS)
-    static let openDelay: Duration = .milliseconds(90)
+    static let openDelay: TimeInterval = 0.09
     #else
-    static let openDelay: Duration = .zero
+    static let openDelay: TimeInterval = 0
     #endif
 }
 
@@ -90,7 +90,7 @@ struct RowHighlightPressFeedback: PressFeedback {
 /// itself plays a short pulse. Held presses still track the finger.
 struct PulsePressButton<Feedback: PressFeedback>: View {
     let configuration: PrimitiveButtonStyleConfiguration
-    var actionDelay: Duration = .zero
+    var actionDelay: TimeInterval = 0
     let feedback: Feedback
 
     @State private var pulsing = false
@@ -114,21 +114,21 @@ struct PulsePressButton<Feedback: PressFeedback>: View {
         pulseTask?.cancel()
         pulsing = true
         let trigger = configuration.trigger
-        if actionDelay > .zero {
+        if actionDelay > 0 {
             actionPending = true
         } else {
             trigger()
         }
         let delay = actionDelay
         pulseTask = Task { @MainActor in
-            if delay > .zero {
-                try? await Task.sleep(for: delay)
+            if delay > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
                 actionPending = false
                 if !Task.isCancelled { trigger() }
             }
             let remaining = PulsePress.pulseDuration - delay
-            if remaining > .zero {
-                do { try await Task.sleep(for: remaining) } catch { return }
+            if remaining > 0 {
+                do { try await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000)) } catch { return }
             }
             pulsing = false
         }
@@ -318,8 +318,8 @@ struct PlayerSymbolTransition: ViewModifier {
                 .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace, options: .speed(1.6)))
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: symbol)
         } else {
+            // iOS 15–16: contentTransition 是 iOS 17+，降级为不带符号转场的动画。
             content
-                .contentTransition(reduceMotion ? .identity : .opacity)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: symbol)
         }
     }
@@ -346,7 +346,7 @@ struct PlayerSymbolBounce: ViewModifier {
                     guard !reduceMotion else { fallbackScale = 1; return }
                     fallbackTask = Task { @MainActor in
                         withAnimation(.easeOut(duration: 0.1)) { fallbackScale = 1.12 }
-                        do { try await Task.sleep(for: .milliseconds(100)) }
+                        do { try await Task.sleep(nanoseconds: 100_000_000) }
                         catch { return }
                         withAnimation(.spring(response: 0.28, dampingFraction: 0.6)) { fallbackScale = 1 }
                     }

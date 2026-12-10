@@ -349,8 +349,8 @@ struct CustomUnblockSource: UnblockSource {
                 guard try await audioFile(at: url, durationMS: latencyQuery.durationMS) != nil else {
                     throw UnblockMiss.noStream(String(localized: "音频服务器没有返回数据"))
                 }
-                let elapsed = (clock.now - start).components
-                return max(1, Int(elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000_000))
+                let elapsed = Date().timeIntervalSince(start)
+                return max(1, Int(elapsed * 1000))
             } catch is CancellationError {
                 throw CancellationError()
             } catch {

@@ -109,7 +109,7 @@ final class LyricsCursor: ObservableObject {
                     await Task.yield()
                     continue
                 }
-                do { try await Task.sleep(for: .seconds(remaining)) }
+                do { try await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000)) }
                 catch { return }
             }
         }

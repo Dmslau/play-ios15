@@ -81,7 +81,7 @@ private struct ExploreCategoryShelf: View {
                     .frame(maxWidth: .infinity, minHeight: 120)
             } else {
                 HomeCoverShelf(items: model.items, loading: pageLoading, cardWidth: cardWidth) { item in
-                    NavigationLink(value: Destination.playlist(item.playlist.id)) {
+                    CompatNavigationLink(value: Destination.playlist(item.playlist.id)) {
                         PlaylistCoverCard(playlist: item.playlist, size: cardWidth,
                                           cornerRadius: HomeLayout.coverCornerRadius, badge: item.provider) {
                             Task { await ExplorePlayback.play(item.playlist) }
@@ -121,7 +121,7 @@ struct ExploreCategoryView: View {
             LazyVStack(alignment: .leading, spacing: Theme.Spacing.section) {
                 CardGrid {
                     ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
-                        NavigationLink(value: Destination.playlist(item.playlist.id)) {
+                        CompatNavigationLink(value: Destination.playlist(item.playlist.id)) {
                             PlaylistCoverCard(playlist: item.playlist, badge: item.provider) {
                                 Task { await ExplorePlayback.play(item.playlist) }
                             }

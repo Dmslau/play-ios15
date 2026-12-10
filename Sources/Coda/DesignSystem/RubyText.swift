@@ -205,22 +205,44 @@ struct RubyText: View, Animatable {
         )
         let attributed = RubyAttributedString.make(segments, style: style, alphas: alphas)
 
-        return RubyTextLayout(attributed: attributed) {
-            Canvas(rendersAsynchronously: false) { context, canvasSize in
-                context.withCGContext { cgContext in
-                    cgContext.saveGState()
-                    cgContext.textMatrix = .identity
-                    // Core Text draws bottom-up; SwiftUI hands over a top-down context.
-                    cgContext.translateBy(x: 0, y: canvasSize.height)
-                    cgContext.scaleBy(x: 1, y: -1)
-                    RubyAttributedString.draw(
-                        attributed,
-                        in: CGRect(origin: .zero, size: canvasSize),
-                        context: cgContext
-                    )
-                    cgContext.restoreGState()
+        if #available(iOS 16.0, *) {
+            // iOS 16+ 使用 Layout 协议，让视图参与正常的 SwiftUI 尺寸计算与换行。
+            return AnyView(RubyTextLayout(attributed: attributed) {
+                Canvas(rendersAsynchronously: false) { context, canvasSize in
+                    context.withCGContext { cgContext in
+                        cgContext.saveGState()
+                        cgContext.textMatrix = .identity
+                        cgContext.translateBy(x: 0, y: canvasSize.height)
+                        cgContext.scaleBy(x: 1, y: -1)
+                        RubyAttributedString.draw(
+                            attributed,
+                            in: CGRect(origin: .zero, size: canvasSize),
+                            context: cgContext
+                        )
+                        cgContext.restoreGState()
+                    }
                 }
-            }
+            })
+        } else {
+            // iOS 15：Layout 协议是 iOS 16+，降级为按 Core Text 测量高度后固定帧的 Canvas。
+            return AnyView(GeometryReader { proxy in
+                let fitted = RubyAttributedString.fittedSize(attributed, width: proxy.size.width)
+                Canvas(rendersAsynchronously: false) { context, canvasSize in
+                    context.withCGContext { cgContext in
+                        cgContext.saveGState()
+                        cgContext.textMatrix = .identity
+                        cgContext.translateBy(x: 0, y: canvasSize.height)
+                        cgContext.scaleBy(x: 1, y: -1)
+                        RubyAttributedString.draw(
+                            attributed,
+                            in: CGRect(origin: .zero, size: canvasSize),
+                            context: cgContext
+                        )
+                        cgContext.restoreGState()
+                    }
+                }
+                .frame(width: ceil(fitted.width), height: ceil(fitted.height))
+            })
         }
     }
 }
@@ -232,6 +254,7 @@ private final class AttributedBox: @unchecked Sendable {
     init(_ string: NSAttributedString) { self.string = string }
 }
 
+@available(iOS 16.0, *)
 private struct RubyTextLayout: Layout {
     private let box: AttributedBox
 

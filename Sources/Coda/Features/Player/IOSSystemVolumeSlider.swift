@@ -46,11 +46,6 @@ struct IOSSystemVolumeSlider: View {
         func updateUIView(_ view: CompactVolumeView, context: Context) {
             view.applyStyle(trackHeight: trackHeight)
         }
-
-        func sizeThatFits(_ proposal: ProposedViewSize, uiView: CompactVolumeView,
-                         context: Context) -> CGSize? {
-            CGSize(width: proposal.width ?? 200, height: proposal.height ?? 44)
-        }
     }
 
     private final class CompactVolumeView: MPVolumeView {

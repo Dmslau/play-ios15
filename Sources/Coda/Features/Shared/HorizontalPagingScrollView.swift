@@ -73,13 +73,19 @@ struct HorizontalPagingScrollView<Content: View, Placeholder: View>: View {
         ScenePreservingScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 0) {
                 content(window.visibleCount(total: itemCount))
-                Color.clear
-                    .frame(width: 1, height: 1)
-                    .onGeometryChange(for: Bool.self) { geometry in
-                        let frame = geometry.frame(in: .named(coordinateSpace))
-                        return viewport.width > 0 && frame.minX <= viewport.maxX + 80
-                            && frame.maxX >= viewport.minX
-                    } action: { nearEnd = $0 }
+                if #available(iOS 17.0, *) {
+                    Color.clear
+                        .frame(width: 1, height: 1)
+                        .onGeometryChange(for: Bool.self) { geometry in
+                            let frame = geometry.frame(in: .named(coordinateSpace))
+                            return viewport.width > 0 && frame.minX <= viewport.maxX + 80
+                                && frame.maxX >= viewport.minX
+                        } action: { nearEnd = $0 }
+                } else {
+                    Color.clear
+                        .frame(width: 1, height: 1)
+                        .onAppear { nearEnd = true }
+                }
                 if loading.isLoading {
                     placeholder()
                         .padding(.leading, spacing)
@@ -96,9 +102,15 @@ struct HorizontalPagingScrollView<Content: View, Placeholder: View>: View {
             .padding(.horizontal, horizontalInset)
         }
         .coordinateSpace(name: coordinateSpace)
-        .onGeometryChange(for: CGRect.self) { geometry in
-            CGRect(origin: .zero, size: geometry.size)
-        } action: { viewport = $0 }
+        if #available(iOS 17.0, *) {
+            .onGeometryChange(for: CGRect.self) { geometry in
+                CGRect(origin: .zero, size: geometry.size)
+            } action: { viewport = $0 }
+        } else {
+            .onAppear {
+                viewport = CGRect(origin: .zero, size: UIScreen.main.bounds.size)
+            }
+        }
         .onChange(of: resetKey) { _ in
             window = HorizontalPageWindow(pageSize: window.pageSize)
         }

@@ -806,7 +806,7 @@ private struct SearchResultsView: View {
         ForEach(Array(items)) { artist in
             // Use the shared route so pushed pages receive iPad clearance,
             // the back row, and navigation-path lifecycle handling.
-            NavigationLink(value: Destination.artist(artist.id)) {
+            CompatNavigationLink(value: Destination.artist(artist.id)) {
                 VStack(spacing: Theme.Spacing.small) {
                     CachedAsyncImage(url: artist.picUrl?.resizedImageURL(256))
                         .frame(width: SearchLayout.artistSize, height: SearchLayout.artistSize)
@@ -825,7 +825,7 @@ private struct SearchResultsView: View {
 
     private func albumCards(_ items: some Collection<AlbumSummary>) -> some View {
         ForEach(Array(items)) { album in
-            NavigationLink(value: Destination.album(album.id)) {
+            CompatNavigationLink(value: Destination.album(album.id)) {
                 CoverCardBody(
                     coverURL: album.picUrl?.resizedImageURL(384),
                     title: album.name,
@@ -839,7 +839,7 @@ private struct SearchResultsView: View {
 
     private func playlistCards(_ items: some Collection<PlaylistSummary>) -> some View {
         ForEach(Array(items)) { playlist in
-            NavigationLink(value: Destination.playlist(playlist.id)) {
+            CompatNavigationLink(value: Destination.playlist(playlist.id)) {
                 PlaylistCoverCard(playlist: playlist, badge: merged == nil ? nil : PlatformMusicAPI.shared.provider(ofID: playlist.id))
             }
             .buttonStyle(.cardPress)

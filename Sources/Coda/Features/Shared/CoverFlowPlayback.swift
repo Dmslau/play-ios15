@@ -62,7 +62,7 @@ final class CoverFlowPlayback: ObservableObject {
             await content.load()
             finished = true
         }
-        while content.tracks.isEmpty, !finished { try await Task.sleep(for: .milliseconds(50)) }
+        while content.tracks.isEmpty, !finished { try await Task.sleep(nanoseconds: 50_000_000) }
         try Task.checkCancellation()
         guard !content.orderedTracks.isEmpty else {
             ToastCenter.shared.show(content.errorMessage ?? String(localized: "歌单暂无歌曲"))

@@ -1,11 +1,13 @@
 import SwiftUI
 
+@available(iOS 16.0, *)
 struct PlaylistSearchActionKey: LayoutValueKey {
     static let defaultValue = false
 }
 
 /// Fill one horizontal bar. Text controls share the available width while
 /// icon-only actions retain a compact hit target; search participates in the row.
+@available(iOS 16.0, *)
 struct PlaylistActionLayout: Layout {
     var spacing: CGFloat
 
@@ -382,7 +384,9 @@ struct PlaylistDetailView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             #if os(iOS)
-            .presentationDetents([.medium, .large])
+            if #available(iOS 16.0, *) {
+                .presentationDetents([.medium, .large])
+            }
             #endif
         }
         .accessibilityLabel("更多操作")

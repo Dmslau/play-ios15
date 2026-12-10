@@ -218,7 +218,10 @@ extension View {
         if #available(iOS 18.0, *) {
             toolbarBackgroundVisibility(.hidden, for: .automatic)
         } else {
-            toolbarBackground(.hidden, for: .navigationBar)
+            if #available(iOS 16.0, *) {
+                // toolbarBackground 是 iOS 16+，iOS 15 保留默认工具栏背景。
+                toolbarBackground(.hidden, for: .navigationBar)
+            }
         }
         #endif
     }

@@ -262,7 +262,7 @@ enum PersonalFMRefill {
     }
 
     static func load(fetch: () async throws -> [Track] = { try await NeteaseAPI.personalFM() },
-                     retryDelay: Duration = .seconds(1),
+                     retryDelay: TimeInterval = 1,
                      isCurrent: () -> Bool) async -> Result {
         for attempt in 0..<3 {
             let tracks = try? await fetch()

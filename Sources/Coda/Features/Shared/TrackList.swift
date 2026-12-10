@@ -312,7 +312,7 @@ struct TrackRow: View {
         instant.disablesAnimations = true
         withTransaction(instant) { tapHighlightTrackID = id }
         tapHighlightTask = Task { @MainActor in
-            do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+            do { try await Task.sleep(nanoseconds: 120_000_000) } catch { return }
             withAnimation(.easeOut(duration: 0.4)) {
                 if tapHighlightTrackID == id { tapHighlightTrackID = nil }
             }
@@ -1027,8 +1027,10 @@ struct AddToPlaylistSheet: View {
     var body: some View {
         sheetContent
             #if os(iOS)
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
+            if #available(iOS 16.0, *) {
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
             #endif
     }
 

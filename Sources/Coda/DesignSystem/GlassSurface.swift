@@ -129,29 +129,57 @@ struct LegacyGlassSurface<S: Shape>: ViewModifier {
         #endif
     }
 
+    @ViewBuilder
     func body(content: Content) -> some View {
-        content
-            .background {
-                LegacyGlassBackground(shape: shape, light: light, glow: glow)
-                    .animation(.easeOut(duration: 0.18), value: glow)
-            }
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
-            .modifier(PressDeformation(active: respondsToPress && !reduceMotion, pressed: pressed, stretch: stretch))
-            #if os(macOS)
-            .onContinuousHover { phase in
-                switch phase {
-                case .active(let point):
-                    light = point
-                    hovering = true
-                case .ended:
-                    hovering = false
+        if #available(iOS 17.0, *) {
+            content
+                .background {
+                    LegacyGlassBackground(shape: shape, light: light, glow: glow)
+                        .animation(.easeOut(duration: 0.18), value: glow)
                 }
-                press.track(hovering: hovering && respondsToPress)
-            }
-            .onDisappear { press.track(hovering: false) }
-            #else
-            .simultaneousGesture(pressTracking, including: respondsToPress ? .all : .subviews)
-            #endif
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+                .modifier(PressDeformation(active: respondsToPress && !reduceMotion, pressed: pressed, stretch: stretch))
+                #if os(macOS)
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let point):
+                        light = point
+                        hovering = true
+                    case .ended:
+                        hovering = false
+                    }
+                    press.track(hovering: hovering && respondsToPress)
+                }
+                .onDisappear { press.track(hovering: false) }
+                #else
+                .simultaneousGesture(pressTracking, including: respondsToPress ? .all : .subviews)
+                .onDisappear { press.track(hovering: false) }
+                #endif
+        } else {
+            // iOS 15–16：onGeometryChange 是 iOS 17+，降级为不刷新 size 的静态背景。
+            content
+                .background {
+                    LegacyGlassBackground(shape: shape, light: light, glow: glow)
+                        .animation(.easeOut(duration: 0.18), value: glow)
+                }
+                .modifier(PressDeformation(active: respondsToPress && !reduceMotion, pressed: pressed, stretch: stretch))
+                #if os(macOS)
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let point):
+                        light = point
+                        hovering = true
+                    case .ended:
+                        hovering = false
+                    }
+                    press.track(hovering: hovering && respondsToPress)
+                }
+                .onDisappear { press.track(hovering: false) }
+                #else
+                .simultaneousGesture(pressTracking, including: respondsToPress ? .all : .subviews)
+                .onDisappear { press.track(hovering: false) }
+                #endif
+        }
     }
 
     #if !os(macOS)
