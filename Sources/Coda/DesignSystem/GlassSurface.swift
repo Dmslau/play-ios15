@@ -153,7 +153,7 @@ struct LegacyGlassSurface<S: Shape>: ViewModifier {
                 .onDisappear { press.track(hovering: false) }
                 #else
                 .simultaneousGesture(pressTracking, including: respondsToPress ? .all : .subviews)
-                .onDisappear { press.track(hovering: false) }
+                .onDisappear { hovering = false }
                 #endif
         } else {
             // iOS 15–16：onGeometryChange 是 iOS 17+，降级为不刷新 size 的静态背景。
@@ -177,7 +177,7 @@ struct LegacyGlassSurface<S: Shape>: ViewModifier {
                 .onDisappear { press.track(hovering: false) }
                 #else
                 .simultaneousGesture(pressTracking, including: respondsToPress ? .all : .subviews)
-                .onDisappear { press.track(hovering: false) }
+                .onDisappear { hovering = false }
                 #endif
         }
     }

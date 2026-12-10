@@ -1625,7 +1625,6 @@ struct NowPlayingTrackMoreMenu: View {
         } label: {
             moreButtonLabel
         }
-        .menuOrder(.fixed)
         .tint(.white)
         .preferredColorScheme(.dark)
         .buttonStyle(.pressable)

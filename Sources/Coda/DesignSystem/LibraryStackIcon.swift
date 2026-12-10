@@ -63,7 +63,7 @@ struct LibraryStackIcon: View {
         func path(in rect: CGRect) -> Path {
             let stack = StackShape().path(in: rect).cgPath
             let note = NoteShape().path(in: rect).cgPath
-            return Path(stack.subtracting(note))
+            return Path(stack).subtracting(Path(note))
         }
     }
 
