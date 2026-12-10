@@ -54,10 +54,11 @@ jobs:
             build
           APP="$BUILD_DIR/Build/Products/Release-iphoneos/CodaIOS.app"
           test -d "$APP"
-          mkdir -p "$RUNNER_TEMP/payload/Payload"
-          cp -R "$APP" "$RUNNER_TEMP/payload/Payload/"
-          (cd "$RUNNER_TEMP/payload" && zip -qry "$(pwd)/Coda-unsigned.ipa" Payload)
-          ls -la "$(pwd)/Coda-unsigned.ipa"
+          PAYLOAD_DIR="$RUNNER_TEMP/payload"
+          mkdir -p "$PAYLOAD_DIR/Payload"
+          cp -R "$APP" "$PAYLOAD_DIR/Payload/"
+          cd "$PAYLOAD_DIR" && zip -r "$(pwd)/../Coda-unsigned.ipa" Payload
+          ls -la "$(pwd)/../Coda-unsigned.ipa"
 
       - name: Verify final file
         run: test -f "$(pwd)/Coda-unsigned.ipa"
