@@ -118,14 +118,10 @@ struct AlbumDetailView: View {
             }
         }
         .toolbar {
-            if errorMessage != nil, downloads.network.connected, album != nil {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
-                        .accessibilityLabel("重试")
-                        .help("重试")
-                }
-            } else {
-                EmptyView()
+            ToolbarItem(placement: .primaryAction) {
+                Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
+                    .accessibilityLabel("重试")
+                    .help("重试")
             }
         }
     }
