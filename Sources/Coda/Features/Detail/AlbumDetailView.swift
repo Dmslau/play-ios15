@@ -47,21 +47,19 @@ struct AlbumDetailView: View {
     }
 
     var body: some View {
-        let id = "album:\(albumID)"
-        let isDownloaded = !downloads.downloadedSongs(in: id).isEmpty
-        contentView
+        onlineContent
             .panelRefresh(key: "album:\(albumID):\(account.libraryRevision):\(MusicProviderContext.shared.authenticationKey ?? "guest")") { force in
-            if downloads.network.connected || !isDownloaded { await load(force: force) }
+            if downloads.network.connected { await load(force: force) }
         }
         .phoneCoverFlow(title: album?.name ?? "", tracks: displayedTracks, isLoading: isLoading && errorMessage == nil, cover: album?.picUrl, source: .album(albumID),
                         context: album.map { .album(id: albumID, name: $0.name) })
         .safeAreaInset(edge: .top) {
-            PanelRefreshFailure(message: album == nil || isDownloaded ? nil : errorMessage) {
+            PanelRefreshFailure(message: album == nil ? nil : errorMessage) {
                 Task { await load() }
             }
         }
         .toolbar {
-            if errorMessage != nil, downloads.network.connected, album != nil || isDownloaded {
+            if errorMessage != nil, downloads.network.connected, album != nil {
                 ToolbarItem(placement: .primaryAction) {
                     Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
                         .accessibilityLabel("重试")
@@ -70,16 +68,6 @@ struct AlbumDetailView: View {
             } else {
                 EmptyView()
             }
-        }
-    }
-
-    private var contentView: some View {
-        let id = "album:\(albumID)"
-        let isDownloaded = !downloads.downloadedSongs(in: id).isEmpty
-        if isDownloaded && (!downloads.network.connected || errorMessage != nil) {
-            return DownloadedMusicView(collectionID: id)
-        } else {
-            return onlineContent
         }
     }
 
