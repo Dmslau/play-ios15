@@ -1859,4 +1859,4 @@ extension PlatformMusicAPI {
         let items = try await BodianMusicAPI.shared.followedArtists()
         try MusicProviderContext.shared.check(ticket)
         return items
-    }
+    }}
