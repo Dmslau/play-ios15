@@ -47,12 +47,13 @@ struct AlbumDetailView: View {
     }
 
     var body: some View {
+        let showDownloaded = savedCollectionID != nil && (!downloads.network.connected || errorMessage != nil)
         Group {
-            if let savedCollectionID {
-                if !downloads.network.connected || errorMessage != nil {
-                    DownloadedMusicView(collectionID: savedCollectionID)
-                } else { onlineContent }
-            } else { onlineContent }
+            if showDownloaded, let id = savedCollectionID {
+                DownloadedMusicView(collectionID: id)
+            } else {
+                onlineContent
+            }
         }
         .panelRefresh(key: "album:\(albumID):\(account.libraryRevision):\(MusicProviderContext.shared.authenticationKey ?? "guest")") { force in
             if downloads.network.connected || savedCollectionID == nil { await load(force: force) }

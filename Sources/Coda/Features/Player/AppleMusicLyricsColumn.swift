@@ -145,17 +145,8 @@ struct AppleMusicLyricsColumn: View {
                             #else
                             .modifier(LyricScrollPosition(index: index, movement: movement, geometry: scrollGeometry))
                             #endif
-                            // Measure outside the follow offset: a frame read
-                            // inside it includes the animated displacement, and
-                            // the next line change would start from that error.
                             // Writing frames directly avoids merging a
                             // preference dictionary across every visible row.
-                            .onGeometryChange(for: CGRect.self) { row in
-                                row.frame(in: .named("appleMusicLyricContent"))
-                            } action: { frame in
-                                scrollGeometry.measured[index] = frame
-                            }
-                            // A retained row can reappear with an unchanged
                             // frame, which reports no new geometry.
                             .onAppear { scrollGeometry.mounted.insert(index) }
                             .onDisappear { scrollGeometry.mounted.remove(index) }
