@@ -49,9 +49,8 @@ struct AlbumDetailView: View {
     var body: some View {
         let id = "album:\(albumID)"
         let isDownloaded = !downloads.downloadedSongs(in: id).isEmpty
-        let showDownloaded = isDownloaded && (!downloads.network.connected || errorMessage != nil)
         Group {
-            if showDownloaded {
+            if isDownloaded && (!downloads.network.connected || errorMessage != nil) {
                 DownloadedMusicView(collectionID: id)
             } else {
                 onlineContent
@@ -63,7 +62,7 @@ struct AlbumDetailView: View {
         .phoneCoverFlow(title: album?.name ?? "", tracks: displayedTracks, isLoading: isLoading && errorMessage == nil, cover: album?.picUrl, source: .album(albumID),
                         context: album.map { .album(id: albumID, name: $0.name) })
         .safeAreaInset(edge: .top) {
-            PanelRefreshFailure(message: album == nil || savedCollectionID != nil ? nil : errorMessage) {
+            PanelRefreshFailure(message: album == nil || isDownloaded ? nil : errorMessage) {
                 Task { await load() }
             }
         }
