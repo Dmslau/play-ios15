@@ -557,7 +557,7 @@ actor LibraryRefreshActor {
         lastRefreshTime = Date()
         
         // 串行执行刷新库操作
-        await store.refreshLibrary()
+        try? await store.refreshLibrary()
     }
 }
 
