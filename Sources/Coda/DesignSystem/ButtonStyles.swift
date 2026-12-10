@@ -313,15 +313,9 @@ struct PlayerSymbolTransition: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(iOS 17.0, macOS 14.0, *) {
-            content
-                .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace, options: .speed(1.6)))
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: symbol)
-        } else {
-            // iOS 15–16: contentTransition 是 iOS 17+，降级为不带符号转场的动画。
-            content
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: symbol)
-        }
+        // iOS 15: contentTransition / symbolEffect 是 iOS 17+
+        content
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: symbol)
     }
 }
 
@@ -334,14 +328,10 @@ struct PlayerSymbolBounce: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(iOS 17.0, macOS 14.0, *) {
-            content
-                .symbolEffect(.bounce, options: .speed(1.3), value: trigger)
-                .symbolEffectsRemoved(reduceMotion)
-        } else {
-            content
-                .scaleEffect(reduceMotion ? 1 : fallbackScale)
-                .onChange(of: trigger) { _ in
+        // iOS 15: symbolEffect / symbolEffectsRemoved 是 iOS 17+
+        content
+            .scaleEffect(reduceMotion ? 1 : fallbackScale)
+            .onChange(of: trigger) { _ in
                     fallbackTask?.cancel()
                     guard !reduceMotion else { fallbackScale = 1; return }
                     fallbackTask = Task { @MainActor in

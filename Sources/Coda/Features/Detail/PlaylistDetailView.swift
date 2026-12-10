@@ -1,49 +1,5 @@
 import SwiftUI
 
-@available(iOS 16.0, *)
-struct PlaylistSearchActionKey: LayoutValueKey {
-    static let defaultValue = false
-}
-
-/// Fill one horizontal bar. Text controls share the available width while
-/// icon-only actions retain a compact hit target; search participates in the row.
-@available(iOS 16.0, *)
-struct PlaylistActionLayout: Layout {
-    var spacing: CGFloat
-
-    private func frames(width: CGFloat, subviews: Subviews) -> [CGRect] {
-        guard !subviews.isEmpty else { return [] }
-        let gap = min(spacing, width / CGFloat(max(1, subviews.count * 4)))
-        let icons = subviews.map { !$0[PlaylistSearchActionKey.self] && $0.sizeThatFits(.unspecified).width <= 44 }
-        let iconCount = icons.filter { $0 }.count
-        let flexibleCount = subviews.count - iconCount
-        let usable = max(0, width - gap * CGFloat(subviews.count - 1))
-        let iconWidth = min(44, usable / CGFloat(subviews.count))
-        let flexibleWidth = flexibleCount > 0
-            ? max(0, usable - CGFloat(iconCount) * iconWidth) / CGFloat(flexibleCount) : iconWidth
-        var x: CGFloat = 0
-        return icons.map { icon in
-            let itemWidth = icon ? iconWidth : flexibleWidth
-            defer { x += itemWidth + gap }
-            return CGRect(x: x, y: 0, width: itemWidth, height: 44)
-        }
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let idealWidth = subviews.reduce(CGFloat.zero) { $0 + $1.sizeThatFits(.unspecified).width }
-            + spacing * CGFloat(max(0, subviews.count - 1))
-        return CGSize(width: max(1, proposal.width ?? idealWidth), height: subviews.isEmpty ? 0 : 44)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (view, frame) in zip(subviews, frames(width: bounds.width, subviews: subviews)) {
-            view.place(at: CGPoint(x: bounds.minX + frame.midX, y: bounds.minY + frame.midY),
-                       anchor: .center, proposal: ProposedViewSize(frame.size))
-        }
-    }
-}
-
-
 struct PlaylistDetailView: View {
     let playlistID: Int
     var isLikedList = false

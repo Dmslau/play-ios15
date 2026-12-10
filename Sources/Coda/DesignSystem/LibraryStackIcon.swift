@@ -24,12 +24,7 @@ struct LibraryStackIcon: View {
     /// The glyph rasterized once in black; tinted at display time.
     @MainActor private static let templateImage: CGImage = {
         let size = CGSize(width: renderSize, height: renderSize)
-        if #available(iOS 16.0, *) {
-            let renderer = ImageRenderer(content: GlyphShape().fill(Color.black, style: FillStyle(eoFill: true))
-                .frame(width: renderSize, height: renderSize))
-            renderer.scale = renderScale
-            if let image = renderer.cgImage { return image }
-        }
+        // iOS 15: use Core Graphics rasterization directly
         if let image = cgImage(rendering: GlyphShape(), size: size, scale: renderScale) { return image }
         let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
                                 space: CGColorSpaceCreateDeviceRGB(),
@@ -153,11 +148,7 @@ extension LibraryStackIcon {
     /// Template bitmap for system tab bars, which only accept images.
     @MainActor static let tabBarImage: UIImage = {
         let size = CGSize(width: 27, height: 27)
-        if #available(iOS 16.0, *) {
-            let renderer = ImageRenderer(content: GlyphShape().fill(Color.black, style: FillStyle(eoFill: true)).frame(width: 27, height: 27))
-            renderer.scale = 3
-            return (renderer.uiImage ?? UIImage()).withRenderingMode(.alwaysTemplate)
-        }
+        // iOS 15: use Core Graphics rasterization directly
         if let cg = cgImage(rendering: GlyphShape(), size: size, scale: 3) {
             return UIImage(cgImage: cg).withRenderingMode(.alwaysTemplate)
         }

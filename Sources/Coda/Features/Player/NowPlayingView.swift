@@ -26,8 +26,7 @@ private enum PortraitPageMotion {
     }
 
     static func smooth(duration: Double) -> Animation {
-        if #available(iOS 17, *) { return .smooth(duration: duration) }
-        // No-bounce spring fallback for the physical iPad on iPadOS 16.
+        // iOS 15: .smooth is iOS 17+, use spring fallback
         return .spring(response: duration, dampingFraction: 1)
     }
 }
@@ -674,10 +673,7 @@ struct NowPlayingView: View {
 
     private func portraitInterfaceAnimation(duration: Double, delay: Double = 0) -> Animation? {
         guard !reducePlayerMotion else { return nil }
-        if #available(iOS 17, *) {
-            return .smooth(duration: duration).delay(delay)
-        }
-        // SwiftUI's smooth spring is unavailable on the deployment target.
+        // iOS 15: .smooth is iOS 17+, use timingCurve fallback
         return .timingCurve(0.4, 0, 0.2, 1, duration: duration).delay(delay)
     }
 
@@ -1772,11 +1768,8 @@ struct NowPlayingTrackMoreMenu: View {
     @ViewBuilder
     private var lyricsTimingControls: some View {
         #if os(iOS)
-        if #available(iOS 16.4, *) {
-            lyricsTimingButtons.menuActionDismissBehavior(.disabled)
-        } else {
-            lyricsTimingButtons
-        }
+        // iOS 15: no menuActionDismissBehavior
+        lyricsTimingButtons
         #else
         VStack(alignment: .leading, spacing: 10) {
             Text("歌词时间调节")

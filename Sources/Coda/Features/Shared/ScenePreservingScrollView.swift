@@ -39,7 +39,7 @@ struct ScenePreservingScrollView<Content: View>: View {
     /// iOS 16 it makes the scroll view swallow its own rows' taps.
     private var fingerTouchClearance: CGFloat {
         guard axes == .horizontal else { return 0 }
-        if #available(iOS 17.0, *) { return 0 }
+        // iOS 15: fingerTouchClearance is 44 (iOS 17+ returns 0)
         return 44
     }
     #endif
@@ -99,11 +99,8 @@ private struct IPadScrollOverflow: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(iOS 17.0, *), enabled {
-            content.scrollClipDisabled()
-        } else {
-            content
-        }
+        // iOS 15: scrollClipDisabled is iOS 17+, keep default
+        content
     }
 }
 #endif

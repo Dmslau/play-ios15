@@ -404,13 +404,8 @@ final class CoverFlowFlip {
     }
 
     private func render<V: View>(_ view: V) -> CGImage? {
-        if #available(iOS 16.0, *) {
-            let renderer = ImageRenderer(content: view)
-            renderer.scale = scale
-            return renderer.cgImage
-        } else {
-            return nil
-        }
+        // iOS 15: ImageRenderer is iOS 16+, return nil
+        return nil
     }
 
     // MARK: - Motion

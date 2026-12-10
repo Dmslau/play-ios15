@@ -97,13 +97,9 @@ struct LyricText: View {
 }
 
 private extension View {
-    /// `geometryGroup()` is iOS 17+; the iOS 16 build keeps the plain view.
+    /// `geometryGroup()` is iOS 17+; iOS 15 keeps the plain view.
     @ViewBuilder
     func geometryGroupIfAvailable() -> some View {
-        if #available(iOS 17.0, macOS 14.0, *) {
-            geometryGroup()
-        } else {
-            self
-        }
+        self
     }
 }

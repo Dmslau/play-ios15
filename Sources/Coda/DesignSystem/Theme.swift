@@ -205,7 +205,8 @@ extension View {
     /// `scrollClipDisabled` is iOS 17 / macOS 14; older systems clip normally.
     @ViewBuilder
     func compatScrollClipDisabled() -> some View {
-        if #available(iOS 17.0, macOS 14.0, *) { scrollClipDisabled() } else { self }
+        // iOS 15: scrollClipDisabled is iOS 17+
+        self
     }
 
     /// Hides the toolbar background; `toolbarBackgroundVisibility` is
@@ -215,14 +216,7 @@ extension View {
         #if os(macOS)
         toolbarBackgroundVisibility(.hidden, for: .automatic)
         #else
-        if #available(iOS 18.0, *) {
-            toolbarBackgroundVisibility(.hidden, for: .automatic)
-        } else {
-            if #available(iOS 16.0, *) {
-                // toolbarBackground 是 iOS 16+，iOS 15 保留默认工具栏背景。
-                toolbarBackground(.hidden, for: .navigationBar)
-            }
-        }
+        // iOS 15: keep default toolbar background (no iOS 16+ toolbarBackground API)
         #endif
     }
 

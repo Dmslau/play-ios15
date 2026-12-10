@@ -205,98 +205,28 @@ struct RubyText: View, Animatable {
         )
         let attributed = RubyAttributedString.make(segments, style: style, alphas: alphas)
 
-        if #available(iOS 16.0, *) {
-            // iOS 16+ 使用 Layout 协议，让视图参与正常的 SwiftUI 尺寸计算与换行。
-            return AnyView(RubyTextLayout(attributed: attributed) {
-                Canvas(rendersAsynchronously: false) { context, canvasSize in
-                    context.withCGContext { cgContext in
-                        cgContext.saveGState()
-                        cgContext.textMatrix = .identity
-                        cgContext.translateBy(x: 0, y: canvasSize.height)
-                        cgContext.scaleBy(x: 1, y: -1)
-                        RubyAttributedString.draw(
-                            attributed,
-                            in: CGRect(origin: .zero, size: canvasSize),
-                            context: cgContext
-                        )
-                        cgContext.restoreGState()
-                    }
+        // iOS 15: Layout 协议是 iOS 16+，按 Core Text 测量高度后固定帧的 Canvas。
+        return AnyView(GeometryReader { proxy in
+            let fitted = RubyAttributedString.fittedSize(attributed, width: proxy.size.width)
+            Canvas(rendersAsynchronously: false) { context, canvasSize in
+                context.withCGContext { cgContext in
+                    cgContext.saveGState()
+                    cgContext.textMatrix = .identity
+                    cgContext.translateBy(x: 0, y: canvasSize.height)
+                    cgContext.scaleBy(x: 1, y: -1)
+                    RubyAttributedString.draw(
+                        attributed,
+                        in: CGRect(origin: .zero, size: canvasSize),
+                        context: cgContext
+                    )
+                    cgContext.restoreGState()
                 }
-            })
-        } else {
-            // iOS 15：Layout 协议是 iOS 16+，降级为按 Core Text 测量高度后固定帧的 Canvas。
-            return AnyView(GeometryReader { proxy in
-                let fitted = RubyAttributedString.fittedSize(attributed, width: proxy.size.width)
-                Canvas(rendersAsynchronously: false) { context, canvasSize in
-                    context.withCGContext { cgContext in
-                        cgContext.saveGState()
-                        cgContext.textMatrix = .identity
-                        cgContext.translateBy(x: 0, y: canvasSize.height)
-                        cgContext.scaleBy(x: 1, y: -1)
-                        RubyAttributedString.draw(
-                            attributed,
-                            in: CGRect(origin: .zero, size: canvasSize),
-                            context: cgContext
-                        )
-                        cgContext.restoreGState()
-                    }
-                }
-                .frame(width: ceil(fitted.width), height: ceil(fitted.height))
-            })
-        }
+            }
+            .frame(width: ceil(fitted.width), height: ceil(fitted.height))
+        })
     }
 }
 
-/// `Layout` is `Sendable`, and `NSAttributedString` is not. The string is built
-/// once and only ever read, so carrying it in a box is enough.
-private final class AttributedBox: @unchecked Sendable {
-    let string: NSAttributedString
-    init(_ string: NSAttributedString) { self.string = string }
-}
-
-@available(iOS 16.0, *)
-private struct RubyTextLayout: Layout {
-    private let box: AttributedBox
-
-    init(attributed: NSAttributedString) {
-        box = AttributedBox(attributed)
-    }
-
-    func makeCache(subviews: Subviews) -> [CGFloat: CGSize] { [:] }
-    func updateCache(_ cache: inout [CGFloat: CGSize], subviews: Subviews) { cache = [:] }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout [CGFloat: CGSize]) -> CGSize {
-        // No width offered means the caller wants the natural one — under
-        // `fixedSize` the line must not stretch to some arbitrary default.
-        let proposed = proposal.width.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
-        let width = proposed ?? .greatestFiniteMagnitude
-        // Layout asks several times per pass; typeset each width only once.
-        let fitted: CGSize
-        if let cached = cache[width] {
-            fitted = cached
-        } else {
-            fitted = RubyAttributedString.fittedSize(box.string, width: width)
-            cache[width] = fitted
-        }
-        return CGSize(width: proposed ?? ceil(fitted.width), height: ceil(fitted.height))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout [CGFloat: CGSize]) {
-        for subview in subviews {
-            subview.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
-        }
-    }
-}
-
-extension Font.Weight {
-    var platform: PlatformFont.Weight {
-        switch self {
-        case .ultraLight: return .ultraLight
-        case .thin: return .thin
-        case .light: return .light
-        case .medium: return .medium
-        case .semibold: return .semibold
-        case .bold: return .bold
         case .heavy: return .heavy
         case .black: return .black
         default: return .regular

@@ -30,14 +30,13 @@ struct StorageSpaceSections: View {
                 }
                 .padding(.vertical, Theme.Spacing.tight)
 
-                if #available(iOS 16.0, *) {
-                    LabeledContent {
-                        Text(model.snapshot.map { format($0.appBytes) } ?? "—")
-                            .font(Theme.Typography.body.weight(.semibold)).monospacedDigit()
-                    } label: {
-                        Label(model.snapshot?.partial == true ? String(localized: "已统计的 Coda 占用") : String(localized: "Coda 占用"),
-                              systemImage: "internaldrive")
-                    }
+                // iOS 15: plain HStack instead of iOS 16+ LabeledContent
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.component) {
+                    Label(model.snapshot?.partial == true ? String(localized: "已统计的 Coda 占用") : String(localized: "Coda 占用"),
+                          systemImage: "internaldrive")
+                    Spacer()
+                    Text(model.snapshot.map { format($0.appBytes) } ?? "—")
+                        .font(Theme.Typography.body.weight(.semibold)).monospacedDigit()
                 } else {
                     // iOS 15：LabeledContent 是 iOS 16+，降级为横向标签行。
                     HStack {

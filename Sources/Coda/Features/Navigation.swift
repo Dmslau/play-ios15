@@ -158,23 +158,7 @@ struct DestinationsModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         #if os(iOS)
-        if #available(iOS 16.0, *) {
-            content.navigationDestination(for: Destination.self) { destination in
-                ReplaceableDestination(destination: destination) { shown in
-                    sizedDestinationView(for: shown)
-                        #if os(iOS)
-                        .environment(\.sceneScrollPage, .init(section: scrollPage?.section ?? .home,
-                                                            path: [shown]))
-                        #endif
-                }
-                .id(destination)
-                .environment(\.pushedDestination, destination)
-                .playerContentInset()
-                .appNavigationBarBackground()
-            }
-        } else {
-            content
-        }
+        content
         #else
         content.navigationDestination(for: Destination.self) { destination in
             ReplaceableDestination(destination: destination) { shown in

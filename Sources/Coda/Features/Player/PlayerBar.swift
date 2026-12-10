@@ -46,11 +46,8 @@ private struct DockedPlayerBar: View {
         Button {
             guard player.hasCurrentTrack else { return }
             #if os(iOS)
-            if #available(iOS 18.0, *) {
-                player.showNowPlaying = true
-            } else {
-                withAnimation(AppAnimation.smooth) { player.showNowPlaying = true }
-            }
+            // iOS 15: animate showNowPlaying (iOS 18+ sets without animation)
+            withAnimation(AppAnimation.smooth) { player.showNowPlaying = true }
             #else
             withAnimation(AppAnimation.smooth) { player.showNowPlaying = true }
             #endif

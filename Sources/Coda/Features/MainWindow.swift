@@ -135,11 +135,6 @@ struct MainWindow: View {
                         browsingViewportSize = viewport.size
                         compactWindowLayout = viewport.size.width < WindowLayout.compactWidth
                     }
-                    .onGeometryChange(for: Bool.self) { geometry in
-                        geometry.size.width < WindowLayout.compactWidth
-                    } action: { compact in
-                        if !player.showNowPlaying { compactWindowLayout = compact }
-                    }
                     .onChange(of: player.showNowPlaying) { _ in
                         browsingViewportSize = viewport.size
                         compactWindowLayout = viewport.size.width < WindowLayout.compactWidth
@@ -490,8 +485,7 @@ struct MainWindow: View {
                 .toolbar(.hidden, for: .navigationBar)
                 .toolbar(removing: .sidebarToggle)
         } else {
-            if #available(iOS 16.0, *) {
-                sidebar            }
+            // iOS 15: plain sidebar, no iOS 16+ chrome
         }
     }
     #endif

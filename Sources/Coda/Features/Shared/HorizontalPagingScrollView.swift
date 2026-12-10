@@ -73,19 +73,10 @@ struct HorizontalPagingScrollView<Content: View, Placeholder: View>: View {
         ScenePreservingScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 0) {
                 content(window.visibleCount(total: itemCount))
-                if #available(iOS 17.0, *) {
-                    Color.clear
-                        .frame(width: 1, height: 1)
-                        .onGeometryChange(for: Bool.self) { geometry in
-                            let frame = geometry.frame(in: .named(coordinateSpace))
-                            return viewport.width > 0 && frame.minX <= viewport.maxX + 80
-                                && frame.maxX >= viewport.minX
-                        } action: { nearEnd = $0 }
-                } else {
-                    Color.clear
-                        .frame(width: 1, height: 1)
-                        .onAppear { nearEnd = true }
-                }
+                // iOS 15: onGeometryChange is iOS 17+, use onAppear
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .onAppear { nearEnd = true }
                 if loading.isLoading {
                     placeholder()
                         .padding(.leading, spacing)

@@ -229,23 +229,14 @@ struct SongCommentsColumn: View {
                     }
                 }
                 HStack(alignment: .bottom, spacing: Theme.Spacing.control) {
-                    if #available(iOS 16.0, *) {
-                        TextField("写下你的感受…", text: $model.draft, axis: .vertical)
-                            .font(Theme.Typography.body)
-                            .lineLimit(1...4)
-                            .focused($isComposing)
-                            .disabled(model.isSubmitting)
-                            .padding(Theme.Spacing.control)
-                            .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
-                    } else {
-                        TextField("写下你的感受…", text: $model.draft)
-                            .font(Theme.Typography.body)
-                            .lineLimit(4)
-                            .focused($isComposing)
-                            .disabled(model.isSubmitting)
-                            .padding(Theme.Spacing.control)
-                            .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
-                    }
+                    // iOS 15: single-line TextField (axis: is iOS 16+)
+                    TextField("写下你的感受…", text: $model.draft)
+                        .font(Theme.Typography.body)
+                        .lineLimit(4)
+                        .focused($isComposing)
+                        .disabled(model.isSubmitting)
+                        .padding(Theme.Spacing.control)
+                        .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
                     Button {
                         Task {
                             if await model.send() {

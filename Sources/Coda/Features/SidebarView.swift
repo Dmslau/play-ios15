@@ -815,7 +815,8 @@ struct AccountDetailsView: View {
 private struct PopoverOnCompact: ViewModifier {
     func body(content: Content) -> some View {
         #if os(iOS)
-        if #available(iOS 16.4, *) { content.presentationCompactAdaptation(.popover) } else { content }
+        // iOS 15: presentationCompactAdaptation is iOS 16.4+, keep default
+        content
         #else
         content
         #endif

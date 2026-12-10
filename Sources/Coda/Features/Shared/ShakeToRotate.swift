@@ -188,21 +188,8 @@ public final class ShakeOrientationController {
     /// only once it has arrived is the orientation pinned, so autorotation
     /// cannot turn it back.
     private func rotate(_ scene: UIWindowScene, to target: UIInterfaceOrientationMask) {
-        guard #available(iOS 16.0, *) else { return }
-        geometryObservation = nil
-        forcedMask = nil
-        updateSupportedOrientations(in: scene)
-        geometryObservation = scene.observe(\.effectiveGeometry, options: [.new]) { scene, _ in
-            DispatchQueue.main.async {
-                ShakeOrientationController.shared.pinIfArrived(scene, at: target)
-            }
-        }
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: target)) { [log] error in
-            log.error("Geometry update failed: \(error.localizedDescription, privacy: .public)")
-            DispatchQueue.main.async { ShakeOrientationController.shared.geometryObservation = nil }
-        }
-        // Already there (e.g. the device was turned meanwhile): pin right away.
-        pinIfArrived(scene, at: target)
+        // iOS 15: shake-to-rotate disabled (requestGeometryUpdate is iOS 16+)
+        return
     }
 
     private func pinIfArrived(_ scene: UIWindowScene, at target: UIInterfaceOrientationMask) {
@@ -214,14 +201,8 @@ public final class ShakeOrientationController {
     }
 
     private func updateSupportedOrientations(in scene: UIWindowScene) {
-        guard #available(iOS 16.0, *) else { return }
-        for window in scene.windows {
-            var controller = window.rootViewController
-            while let current = controller {
-                current.setNeedsUpdateOfSupportedInterfaceOrientations()
-                controller = current.presentedViewController
-            }
-        }
+        // iOS 15: no-op (iOS 16+ window orientation update chain)
+        return
     }
 
     private var activeScene: UIWindowScene? {

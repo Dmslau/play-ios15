@@ -479,12 +479,9 @@ struct MusicLibraryHeaderLayout<Eyebrow: View, Metadata: View, Actions: View>: V
                     actions()
                 }
             } else {
-                if #available(iOS 16.0, *) {
-                    PlaylistActionLayout(spacing: Theme.Spacing.small) { actions() }
-                } else {
-                    HStack(spacing: Theme.Spacing.small) {
-                        actions()
-                    }
+                // iOS 15: HStack (PlaylistActionLayout uses Layout protocol, iOS 16+)
+                HStack(spacing: Theme.Spacing.small) {
+                    actions()
                 }
             }
         }

@@ -61,12 +61,8 @@ struct NowPlayingPortraitArtwork: View {
         do { try await Task.sleep(nanoseconds: 170_000_000) }
         catch { return }
         guard !Task.isCancelled else { return }
-        if #available(iOS 17, *) {
-            withAnimation(.spring(duration: 0.42, bounce: 0.24)) { bounceScale = 1 }
-        } else {
-            // iOS 16 has no duration/bounce spring API.
-            withAnimation(.spring(response: 0.42, dampingFraction: 0.76)) { bounceScale = 1 }
-        }
+        // iOS 15: .spring(duration:bounce:) is iOS 17+
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.76)) { bounceScale = 1 }
     }
 }
 

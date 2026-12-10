@@ -71,12 +71,8 @@ private struct PageGroupedFormStyle: FormStyle {
             .labelStyle(PageFormLabelStyle())
             .menuStyle(.borderlessButton)
         )
-        if #available(iOS 16.0, *) {
-            return AnyView(base.labeledContentStyle(PageFormLabeledContentStyle()))
-        } else {
-            // iOS 15：labeledContentStyle 是 iOS 16+，保留默认样式。
-            return base
-        }
+        // iOS 15: labeledContentStyle is iOS 16+, keep default style
+        return base
     }
 }
 
@@ -148,15 +144,6 @@ private struct PageFormToggleStyle: ToggleStyle {
     }
 }
 
-private struct PageFormLabeledContentStyle: LabeledContentStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            configuration.label
-            Spacer(minLength: 12)
-            configuration.content
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.trailing)
-        }
     }
 }
 

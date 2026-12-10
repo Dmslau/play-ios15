@@ -18,35 +18,18 @@ private struct LyricsScrollTracking: ViewModifier {
 
     func body(content: Content) -> some View {
         Group {
-            if #available(iOS 18, macOS 15, *) {
-                content.onScrollPhaseChange { _, phase in
-                    switch phase {
-                    case .interacting, .decelerating:
-                        resumeTask?.cancel()
-                        isUserScrolling = true
-                    case .tracking:
-                        // A touch that may still turn out to be a tap on a
-                        // line, so it only holds a scroll already under way.
-                        if isUserScrolling { resumeTask?.cancel() }
-                    case .idle, .animating:
-                        if isUserScrolling { scheduleResume() }
-                    @unknown default:
-                        break
-                    }
+            // iOS 15: onScrollPhaseChange is iOS 18+, use DragGesture
+            content.simultaneousGesture(
+                DragGesture().onChanged { _ in
+                    isUserScrolling = true
+                    // UIScrollView can cancel SwiftUI's gesture after it
+                    // takes over the pan on iOS 16–17. Do not rely on the
+                    // onEnded callback to create the only resume timer.
+                    scheduleResume()
+                }.onEnded { _ in
+                    scheduleResume()
                 }
-            } else {
-                content.simultaneousGesture(
-                    DragGesture().onChanged { _ in
-                        isUserScrolling = true
-                        // UIScrollView can cancel SwiftUI's gesture after it
-                        // takes over the pan on iOS 16–17. Do not rely on the
-                        // onEnded callback to create the only resume timer.
-                        scheduleResume()
-                    }.onEnded { _ in
-                        scheduleResume()
-                    }
-                )
-            }
+            )
         }
         .onPreferenceChange(LyricsScrollOffset.self) { _ in
             // Inertia is still manual browsing. Count the three seconds from

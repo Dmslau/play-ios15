@@ -95,15 +95,7 @@ private protocol LegacyKeyboardSafeAreaHosting {
 
 extension UIHostingController: LegacyKeyboardSafeAreaHosting {
     fileprivate func configureLegacySafeArea(ownsContainerInsets: Bool, preservesContainerInsets: Bool) {
-        if #available(iOS 16.4, *) {
-            let excluded: SafeAreaRegions = ownsContainerInsets ? .all : .keyboard
-            // The wide canvas owns its insets. Compact navigation restores
-            // container regions so UIKit can reserve the real bar and indicators.
-            let next = preservesContainerInsets
-                ? safeAreaRegions.union(.container).subtracting(.keyboard)
-                : safeAreaRegions.subtracting(excluded)
-            if safeAreaRegions != next { safeAreaRegions = next }
-        }
+        // iOS 15: keep existing safe areas (no iOS 16.4+ safe area adjustments)
     }
 }
 
@@ -231,10 +223,7 @@ private struct LegacyIPadKeyboardObserver: UIViewRepresentable {
 
 struct IPadSplitStyle: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(iOS 16.0, *) {
-            content        } else {
-            content
-        }
+        content
     }
 }
 
@@ -924,11 +913,8 @@ public struct IOSMainWindow: View {
 
     @ViewBuilder
     private var presentationRoot: some View {
-        if #available(iOS 18.0, *) {
-            zoomNowPlayingRoot
-        } else {
-            coverNowPlayingRoot
-        }
+        // iOS 15: coverNowPlayingRoot (zoomNowPlayingRoot is iOS 18+)
+        coverNowPlayingRoot
     }
 
     @available(iOS 18.0, *)
@@ -947,12 +933,7 @@ public struct IOSMainWindow: View {
 
     @ViewBuilder
     private var systemNowPlayingPresentation: some View {
-        if #available(iOS 16.4, *) {
-            nowPlayingPresentation()
-                .presentationBackground(.clear)
-        } else {
-            nowPlayingPresentation()
-        }
+        nowPlayingPresentation()
     }
 
     /// iOS 16–17 present the player over the full screen through UIKit, so the
@@ -1346,19 +1327,11 @@ public struct IOSMainWindow: View {
         _ tab: IOSTab,
         @ViewBuilder _ content: () -> Content
     ) -> some View {
-        if #available(iOS 16.0, *) {
-            NavigationStack(path: binding(for: tab)) {
-                content()
-                    .appDestinations()
-            }
-            .environment(\.phoneLandscapeChrome, isPhoneLandscape)
-        } else {
-            NavigationView {
-                content()
-                    .appDestinations()
-            }
-            .environment(\.phoneLandscapeChrome, isPhoneLandscape)
+        NavigationView {
+            content()
+                .appDestinations()
         }
+        .environment(\.phoneLandscapeChrome, isPhoneLandscape)
     }
 
     /// Every tab stays mounted. The shown one sits in place and the others wait off to
@@ -1709,16 +1682,8 @@ private struct IOSMiniPlayerAccessory: View {
 extension View {
     @ViewBuilder
     func nowPlayingTransitionSource(in namespace: Namespace.ID?) -> some View {
-        if #available(iOS 18.0, *), let namespace {
-            matchedTransitionSource(
-                id: NowPlayingTransitionID.surface,
-                in: namespace
-            )
-        } else {
-            // Pre-18 the cover zooms out of the mini player by hand (see
-            // CoverZoomMotion), so it needs the mini player's frame.
-            modifier(NowPlayingZoomSourceReporter(cornerRadius: Theme.Layout.iPadChromeCornerRadius))
-        }
+        // iOS 15: manual cover zoom (matchedTransitionSource is iOS 18+)
+        modifier(NowPlayingZoomSourceReporter(cornerRadius: Theme.Layout.iPadChromeCornerRadius))
     }
 }
 

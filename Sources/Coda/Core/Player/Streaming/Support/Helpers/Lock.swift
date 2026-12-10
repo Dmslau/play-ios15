@@ -27,11 +27,8 @@ final class UnfairLock: Lock {
     var unfairLock: Lock
 
     init() {
-        if #available(iOS 16.0, *), #available(macOS 13.0, *) {
-            unfairLock = OSStorageLock()
-        } else {
-            unfairLock = UnfairStorageLock()
-        }
+        // iOS 15: use UnfairStorageLock (OSStorageLock is iOS 16+)
+        unfairLock = UnfairStorageLock()
     }
 
     deinit {

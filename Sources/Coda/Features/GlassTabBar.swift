@@ -305,12 +305,9 @@ struct IOSMiniPlayerBar: View {
         // The bar stays visible while idle; there is no player page to open yet.
         guard player.hasCurrentTrack else { return }
         #if os(iOS)
-        if #available(iOS 18.0, *) {
+        // iOS 15: animate showNowPlaying (iOS 18+ sets without animation)
+        withAnimation(NowPlayingPresentationMetrics.presentationAnimation) {
             player.showNowPlaying = true
-        } else {
-            withAnimation(NowPlayingPresentationMetrics.presentationAnimation) {
-                player.showNowPlaying = true
-            }
         }
         #else
         withAnimation(AppAnimation.smooth) { player.showNowPlaying = true }
