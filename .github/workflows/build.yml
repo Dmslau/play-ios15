@@ -46,20 +46,21 @@ jobs:
       - name: Build unsigned iOS IPA
         run: |
           set -eo pipefail
+          BUILD_DIR="$(pwd)/ios-dd"
           xcodebuild -workspace ios/CodaIOS.xcworkspace -scheme CodaIOS \
             -configuration Release -destination 'generic/platform=iOS' \
-            -derivedDataPath ios-dd \
+            -derivedDataPath "$BUILD_DIR" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             build
-          APP="$PWD/ios-dd/Build/Products/Release-iphoneos/CodaIOS.app"
+          APP="$BUILD_DIR/Build/Products/Release-iphoneos/CodaIOS.app"
           test -d "$APP"
           mkdir -p "$RUNNER_TEMP/payload/Payload"
           cp -R "$APP" "$RUNNER_TEMP/payload/Payload/"
-          (cd "$RUNNER_TEMP/payload" && zip -qry "$PWD/Coda-unsigned.ipa" Payload)
-          ls -la "$PWD/Coda-unsigned.ipa"
+          (cd "$RUNNER_TEMP/payload" && zip -qry "$(pwd)/Coda-unsigned.ipa" Payload)
+          ls -la "$(pwd)/Coda-unsigned.ipa"
 
       - name: Verify final file
-        run: test -f "$PWD/Coda-unsigned.ipa"
+        run: test -f "$(pwd)/Coda-unsigned.ipa"
 
       - name: Publish GitHub Release
         if: success()
