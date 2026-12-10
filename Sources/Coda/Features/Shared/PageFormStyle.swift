@@ -76,15 +76,13 @@ private struct PageGroupedFormStyle: FormStyle {
             .toggleStyle(PageFormToggleStyle())
             .labelStyle(PageFormLabelStyle())
         )
-        if #available(iOS 16.0, *) {
-            return base.labeledContentStyle(PageFormLabeledContentStyle())
-        } else {
-            // iOS 15：labeledContentStyle 是 iOS 16+，保留默认样式。
-            return base
-        }
-    }
-        // The native grouped form draws menus as plain rows, not pop-up buttons.
         .menuStyle(.borderlessButton)
+    )
+    if #available(iOS 16.0, *) {
+        return base.labeledContentStyle(PageFormLabeledContentStyle())
+    } else {
+        // iOS 15：labeledContentStyle 是 iOS 16+，保留默认样式。
+        return base
     }
 }
 

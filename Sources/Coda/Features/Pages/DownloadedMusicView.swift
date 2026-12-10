@@ -163,36 +163,37 @@ struct DownloadedMusicView: View {
     }
 
     private func header(tracks: [Track]) -> some View {
-        if #available(iOS 16.0, *) {
-            ViewThatFits(in: .horizontal) {
+        Group {
+            if #available(iOS 16.0, *) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Theme.Spacing.small) {
+                        songCount(tracks: tracks)
+                        Spacer(minLength: 12)
+                        actionRow(tracks: tracks)
+                    }
+                    VStack(alignment: .leading, spacing: Theme.Spacing.control) {
+                        songCount(tracks: tracks)
+                        ViewThatFits(in: .horizontal) {
+                            actionRow(tracks: tracks)
+                            VStack(alignment: .leading, spacing: Theme.Spacing.small) {
+                                downloadQueueButton
+                                playAllButton(tracks: tracks)
+                            }
+                        }
+                    }
+                }
+            } else {
                 HStack(spacing: Theme.Spacing.small) {
                     songCount(tracks: tracks)
                     Spacer(minLength: 12)
                     actionRow(tracks: tracks)
                 }
-                VStack(alignment: .leading, spacing: Theme.Spacing.control) {
-                    songCount(tracks: tracks)
-                    ViewThatFits(in: .horizontal) {
-                        actionRow(tracks: tracks)
-                        VStack(alignment: .leading, spacing: Theme.Spacing.small) {
-                            downloadQueueButton
-                            playAllButton(tracks: tracks)
-                        }
-                    }
-                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            HStack(spacing: Theme.Spacing.small) {
-                songCount(tracks: tracks)
-                Spacer(minLength: 12)
-                actionRow(tracks: tracks)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Theme.Layout.contentInset)
+        .pageHeaderTopPadding(Theme.Spacing.control)
     }
-    .padding(.horizontal, Theme.Layout.contentInset)
-    .pageHeaderTopPadding(Theme.Spacing.control)
 
     private func songCount(tracks: [Track]) -> some View {
         Text("已下载 \(tracks.count) 首")

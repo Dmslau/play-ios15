@@ -92,11 +92,6 @@ struct AddToPlaylistContent: View {
                     }
                 }
             }
-            #if os(iOS)
-            if #available(iOS 16.0, *) {
-                .scrollDismissesKeyboard(.interactively)
-            }
-            #endif
         }
         .buttonStyle(.plain)
         .foregroundStyle(foreground)

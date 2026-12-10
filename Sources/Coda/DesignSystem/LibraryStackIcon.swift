@@ -113,7 +113,7 @@ struct LibraryStackIcon: View {
 
 /// iOS 15 兼容：ImageRenderer 是 iOS 16+/macOS 13+，在旧系统上用 Core Graphics
 /// 把一个 Shape 直接光栅化为 CGImage，避免编译错误。
-private static func cgImage<Shape: SwiftUI.Shape>(rendering shape: Shape, size: CGSize, scale: CGFloat) -> CGImage? {
+private func cgImage<Shape: SwiftUI.Shape>(rendering shape: Shape, size: CGSize, scale: CGFloat) -> CGImage? {
     let w = max(1, Int(size.width * scale)), h = max(1, Int(size.height * scale))
     guard let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                                   space: CGColorSpaceCreateDeviceRGB(),
