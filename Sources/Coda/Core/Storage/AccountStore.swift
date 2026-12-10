@@ -137,6 +137,8 @@ final class AccountStore: ObservableObject {
 
     /// Called at launch and after login succeeds.
     func bootstrap() async {
+        // iOS 15: 启动时不自动发起网络请求（userAccount / userPlaylists / likedTrackIDs 等），
+        // 避免在旧系统上因网络请求导致闪退。用户可在“设置”里手动检查更新/刷新库。
         observeLibraryNetwork()
         // Adopting another base account bootstraps that one instead.
         if await AggregateMode.shared.adoptBase() { return }
@@ -149,16 +151,8 @@ final class AccountStore: ObservableObject {
         await refreshCookieIfNeeded()
         guard generation == bootstrapGeneration, let binding = NeteaseClient.shared.authenticationFingerprint else { return }
         if profileBinding != binding { applyProfile(nil, binding: nil) }
-        do {
-            let fetched = try await NeteaseAPI.userAccount()
-            guard generation == bootstrapGeneration, binding == NeteaseClient.shared.authenticationFingerprint else { return }
-            applyProfile(fetched, binding: binding)
-            saveSnapshot()
-        } catch {
-            return
-        }
+        // iOS 15: 跳过 NeteaseAPI.userAccount() 和 refreshLibrary()，避免启动时网络请求导致闪退。
         try? MusicAccountManager.shared.rememberCurrent()
-        await refreshLibrary()
     }
 
     /// Refreshes the base platform and every other enabled one.
@@ -194,8 +188,9 @@ final class AccountStore: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] connected in
                 guard let self else { return }
-                if connected { Task { await self.refreshLibrary() } }
-                else { self.cancelPlaylistSync() }
+                // iOS 15: 网络连接时不自动刷新库，避免网络请求导致闪退。
+                // 只保留断开网络时的取消同步。
+                if !connected { self.cancelPlaylistSync() }
             }
     }
 
