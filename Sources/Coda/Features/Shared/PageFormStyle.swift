@@ -75,14 +75,14 @@ private struct PageGroupedFormStyle: FormStyle {
             }
             .toggleStyle(PageFormToggleStyle())
             .labelStyle(PageFormLabelStyle())
+            .menuStyle(.borderlessButton)
         )
-        .menuStyle(.borderlessButton)
-    )
-    if #available(iOS 16.0, *) {
-        return base.labeledContentStyle(PageFormLabeledContentStyle())
-    } else {
-        // iOS 15：labeledContentStyle 是 iOS 16+，保留默认样式。
-        return base
+        if #available(iOS 16.0, *) {
+            return AnyView(base.labeledContentStyle(PageFormLabeledContentStyle()))
+        } else {
+            // iOS 15：labeledContentStyle 是 iOS 16+，保留默认样式。
+            return base
+        }
     }
 }
 
