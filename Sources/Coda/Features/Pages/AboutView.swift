@@ -248,7 +248,7 @@ private struct LegalDocumentSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        CompatNavigationStack {
             ScrollView {
                 Text(verbatim: document.text ?? "")
                     .font(.system(.footnote, design: .monospaced))

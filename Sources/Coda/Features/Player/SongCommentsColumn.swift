@@ -232,7 +232,11 @@ struct SongCommentsColumn: View {
                     }
                 }
                 HStack(alignment: .bottom, spacing: Theme.Spacing.control) {
-                    TextField("写下你的感受…", text: $model.draft, axis: .vertical)
+                    if #available(iOS 16.0, *) {
+                        TextField("写下你的感受…", text: $model.draft, axis: .vertical)
+                    } else {
+                        TextField("写下你的感受…", text: $model.draft)
+                    }
                         .font(Theme.Typography.body)
                         .lineLimit(1...4)
                         .focused($isComposing)

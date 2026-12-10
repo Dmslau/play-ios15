@@ -38,7 +38,7 @@ struct LibraryView: View {
             }
         }
         .sheet(isPresented: $showSettings) {
-            NavigationStack {
+            CompatNavigationStack {
                 SettingsView()
                     .navigationTitle("设置")
                     .toolbar {

@@ -237,7 +237,7 @@ struct AlbumDetailView: View {
             }
         }
         .sheet(isPresented: $showFullDescription) {
-            NavigationStack {
+            CompatNavigationStack {
                 ScenePreservingScrollView {
                     Text(album.description ?? "").padding(Theme.Spacing.phonePage)
                 }

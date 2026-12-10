@@ -2,7 +2,7 @@
 
 面向 iPhone 与 iPad 的原生 SwiftUI 音乐客户端。
 
-iOS / iPadOS 16+ · 开源免费
+iOS / iPadOS 15+ · 开源免费
 
 ## 下载
 

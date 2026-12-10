@@ -148,15 +148,33 @@ struct SettingsView: View {
         .storageSpaceHost(model: storageModel, pendingDeletion: $pendingStorageDeletion,
                           automaticLimitMB: $automaticCacheLimitMB)
         .sheet(isPresented: $showsDisclaimer) { DisclaimerView() }
+        #if os(iOS)
+        .modifier(SettingsDestination())
+        #else
         .navigationDestination(for: SettingsPage.self) { page in
             switch page {
             case .licenses:
                 OpenSourceLicensesView()
             }
         }
+        #endif
     }
 
 #if os(iOS)
+private struct SettingsDestination: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content.navigationDestination(for: SettingsPage.self) { page in
+                switch page {
+                case .licenses:
+                    OpenSourceLicensesView()
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
 #endif
 
 }  // Close SettingsView

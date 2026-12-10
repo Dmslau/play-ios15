@@ -20,7 +20,7 @@ struct DownloadSourcePicker: View {
     }
 
     var body: some View {
-        NavigationStack {
+        CompatNavigationStack {
             Form {
                 Section {
                     VStack(alignment: .leading, spacing: 3) {

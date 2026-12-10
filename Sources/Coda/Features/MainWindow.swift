@@ -511,7 +511,7 @@ struct MainWindow: View {
     #endif
 
     private var detailStack: some View {
-        NavigationStack(path: pathBinding) {
+        CompatNavigationStackPath(path: pathBinding) {
             // A sidebar selection is the stack's root, not a pushed page.
             // iPadOS can rebuild the stack when the scene returns to the
             // foreground; its root must still represent the selected section.
