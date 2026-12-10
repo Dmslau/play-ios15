@@ -326,7 +326,7 @@ struct CoverCardBody: View {
 
             Text(title)
                 .font(Theme.Typography.body.weight(.medium))
-                .lineLimit(2, reservesSpace: reservesTitleSpace)
+                .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .multilineTextAlignment(.leading)
                 .foregroundStyle(.primary)

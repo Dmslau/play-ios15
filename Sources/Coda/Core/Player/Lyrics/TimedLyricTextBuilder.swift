@@ -94,7 +94,7 @@ enum TimedLyricTextBuilder {
                 syllable.endTime - syllable.startTime,
                 0
             )
-            let characterDuration = duration / Double(characters.count)
+            let characterDouble = duration / Double(characters.count)
 
             return characters.enumerated().map { entry in
                 let startTime = syllable.startTime

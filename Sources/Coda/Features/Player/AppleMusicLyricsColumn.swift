@@ -571,7 +571,7 @@ private struct LyricScrollMovement {
             let delay = Double(max(order - 1, 0)) * delayStep
             return (index, Row(initialOffset: initialOffset(index), lag: min(delay / spring.duration, 0.8)))
         })
-        let fullDuration = spring.duration + Double(max(rows.count - 2, 0)) * delayStep
+        let fullDouble = spring.duration + Double(max(rows.count - 2, 0)) * delayStep
         let duration = min(fullDuration, maximumDuration ?? fullDuration)
         self.duration = duration
         animation = spring.animation(duration: duration)

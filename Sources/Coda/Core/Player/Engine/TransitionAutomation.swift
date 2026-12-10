@@ -421,27 +421,27 @@ enum TransitionAutomation {
             switch plan {
             case .beatMatched(let p):
                 let duration = max(p.overlapDuration, 0.1)
-                overlapDuration = duration
+                overlapDouble = duration
                 let swap = min(max(p.bassSwapOffset, duration * 0.2), duration * 0.9)
                 swapOffset = swap
                 echoStopOffset = min(max(swap, duration * 0.4), duration * 0.8)
                 if p.overlapBars > 0 {
                     let beat = p.overlapDuration / Double(p.overlapBars * 4)
-                    outgoingBeatDuration = (beat > 0.05 && beat < 4) ? beat : nil
+                    outgoingBeatDouble = (beat > 0.05 && beat < 4) ? beat : nil
                 } else {
-                    outgoingBeatDuration = nil
+                    outgoingBeatDouble = nil
                 }
             case .crossfade(let duration, _, _):
                 let d = max(duration, 0.1)
-                overlapDuration = d
+                overlapDouble = d
                 swapOffset = d * 0.5
                 echoStopOffset = d * 0.65
-                outgoingBeatDuration = nil
+                outgoingBeatDouble = nil
             case .gapless:
-                overlapDuration = 0
+                overlapDouble = 0
                 swapOffset = 0
                 echoStopOffset = 0
-                outgoingBeatDuration = nil
+                outgoingBeatDouble = nil
             }
         }
     }

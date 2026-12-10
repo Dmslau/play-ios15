@@ -340,7 +340,7 @@ struct CustomUnblockSource: UnblockSource {
                     throw UnblockMiss.noMatch
                 }
                 let token = token(for: .standard, declared: capabilities[platform] ?? [])
-                let clock = ContinuousClock()
+                let clock = Date()
                 let start = clock.now
                 let address = try await runtime.musicURL(platform: platform, quality: token, musicInfo: info)
                 guard let url = LXScriptRuntime.url(address), url.host != nil else {

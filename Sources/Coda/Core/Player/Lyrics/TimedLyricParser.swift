@@ -123,7 +123,7 @@ enum TimedLyricParser {
             let nextLineTime = index + 1 < lines.count
                 ? lines[index + 1].time
                 : nil
-            let inferredDuration = nextLineTime.flatMap { nextTime in
+            let inferredDouble = nextLineTime.flatMap { nextTime in
                 let duration = nextTime - line.time
                 return duration > 0 ? duration : nil
             } ?? estimatedLastLineDuration(for: line.text)

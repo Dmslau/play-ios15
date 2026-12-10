@@ -379,17 +379,17 @@ enum OfflineTransitionRenderer {
             // ticks — but its epilogue (the outgoing deck neutralized, the
             // bent-rate pad let go of) still has to run, which is why
             // `restoringRate` stays keyed off the bend and not off this.
-            settleDuration = TransitionAutomation.rateReleaseDuration(
+            settleDouble = TransitionAutomation.rateReleaseDuration(
                 planned.plan, geometry: geometry)
         }
         if planned.style.outroEffect == .echoOut, geometry.overlapDuration > 0 {
-            settleDuration = max(settleDuration, TransitionAutomation.echoTailDuration)
+            settleDouble = max(settleDuration, TransitionAutomation.echoTailDuration)
         }
         // A score's echo throw rings past the seam exactly as `.echoOut`'s does
         // — the outgoing deck is cut, the tail is not — so it needs the same
         // settling window to decay in.
         if options.mixLanes?.echoThrow != nil, geometry.overlapDuration > 0 {
-            settleDuration = max(settleDuration, TransitionAutomation.echoTailDuration)
+            settleDouble = max(settleDuration, TransitionAutomation.echoTailDuration)
         }
 
         // Source windows. The outgoing deck may be sped up by up to ±4 % during
@@ -531,7 +531,7 @@ enum OfflineTransitionRenderer {
             }
             // Tail-to-head: play out the end of the outgoing track, then start
             // the incoming one on the very next sample.
-            let outDuration = try duration(of: outgoingURL)
+            let outDouble = try duration(of: outgoingURL)
             let tail = min(options.preRoll, outDuration)
             let outBuffer = try loadSegment(outgoingURL, from: outDuration - tail,
                                             seconds: tail, format: format)

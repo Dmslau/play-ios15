@@ -79,7 +79,7 @@ enum LyricLongToneEmphasis {
             staggerDelay = 0
         }
 
-        let animationDuration = max(
+        let animationDouble = max(
             duration,
             Metrics.minimumAnimationDuration
         )
@@ -203,8 +203,8 @@ enum LyricLongToneEmphasis {
         minimumAmount: Double,
         maximumAmount: Double
     ) -> Double {
-        let minimumDuration = max(threshold, 0)
-        let fullStrengthDuration = max(
+        let minimumDouble = max(threshold, 0)
+        let fullStrengthDouble = max(
             fullStrengthDuration,
             minimumDuration + 0.001
         )

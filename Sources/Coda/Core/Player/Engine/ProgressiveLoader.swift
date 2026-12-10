@@ -324,7 +324,7 @@ final class ProgressiveLoader: NSObject, @unchecked Sendable {
         let offsetBase = dataOffset
         statLock.unlock()
         let primingSeconds = asbd.mSampleRate > 0 ? Double(primingFrames) / asbd.mSampleRate : 0
-        let packetDuration = asbd.mSampleRate > 0 ? Double(asbd.mFramesPerPacket) / asbd.mSampleRate : 0
+        let packetDouble = asbd.mSampleRate > 0 ? Double(asbd.mFramesPerPacket) / asbd.mSampleRate : 0
         var byteOffset: Int64 = 0
         var decodedStart: TimeInterval = 0
         // Decode a short pre-roll for codecs such as MP3 with a bit reservoir.

@@ -1815,7 +1815,7 @@ final class KugouMusicAPI {
         let keyword = ([song.name, song.artists].filter { !$0.isEmpty }).joined(separator: " ")
         guard !keyword.isEmpty else { return nil }
         let candidates = try await searchSongs(keyword: keyword, limit: 8)
-        let targetDuration = song.duration
+        let targetDouble = song.duration
         return candidates.first { candidate in
             if let expected = song.kugouAlbumAudioId,
                let actual = candidate.kugouAlbumAudioId,

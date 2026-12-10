@@ -18,7 +18,7 @@ enum LyricHighlightRevealProgress {
         durationThreshold: TimeInterval,
         lineFinishProgressAnimationDuration: TimeInterval? = nil
     ) -> Double {
-        let finishDuration = resolvedFinishDuration(
+        let finishDouble = resolvedFinishDuration(
             lineFinishProgressAnimationDuration
         )
         let duration = timing.endTime - timing.startTime

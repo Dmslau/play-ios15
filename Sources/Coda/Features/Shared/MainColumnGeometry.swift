@@ -167,7 +167,7 @@ final class SplitColumnGeometryProbe: UIView {
     func scheduleUpdate() {
         // Publishing on the next run loop loses UIKit's animation context.
         // Retain its timing before leaving the split view's layout pass.
-        pendingAnimationDuration = max(pendingAnimationDuration, UIView.inheritedAnimationDuration)
+        pendingAnimationDouble = max(pendingAnimationDuration, UIView.inheritedAnimationDuration)
         guard !updatePending else { return }
         updatePending = true
         // UIKit must finish laying out the split columns before reading them;
@@ -175,8 +175,8 @@ final class SplitColumnGeometryProbe: UIView {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.updatePending = false
-            let animationDuration = self.pendingAnimationDuration
-            self.pendingAnimationDuration = 0
+            let animationDouble = self.pendingAnimationDuration
+            self.pendingAnimationDouble = 0
             guard let window = self.window,
                   window.windowScene?.activationState == .foregroundActive,
                   let root = window.rootViewController,
@@ -227,7 +227,7 @@ final class SplitColumnGeometryProbe: UIView {
             self.lastWindowSize = windowSize
             guard next != self.geometry?.layout else { return }
             let coordinator = split.transitionCoordinator
-            let nativeDuration = coordinator.map { $0.isAnimated ? $0.transitionDuration : animationDuration } ?? animationDuration
+            let nativeDouble = coordinator.map { $0.isAnimated ? $0.transitionDuration : animationDuration } ?? animationDuration
             let duration = nativeDuration > 0 ? nativeDuration : 0.3
             let changesWidth = next.width != self.geometry?.layout.width
             if animatesSidebar, changesWidth {

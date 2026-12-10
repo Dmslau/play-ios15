@@ -57,7 +57,7 @@ open class AudioPlayer {
         playerContext.entriesLock.unlock()
         guard let entry = playingEntry else { return 0 }
 
-        let entryDuration = entry.duration()
+        let entryDouble = entry.duration()
         let progress = self.progress
         if entryDuration < progress, entryDuration > 0 {
             return progress

@@ -517,7 +517,7 @@ struct NowPlayingView: View {
             } else {
                 // Reversing an unfinished exit continues immediately.
                 let reversesExit = portraitLyricsExitStartedAt.map {
-                    $0.duration(to: .now) < .seconds(0.18)
+                    $Date().timeIntervalSince(0) < .seconds(0.18)
                 } ?? false
                 portraitLyricsEntrancePresented = reversesExit || reducePlayerMotion
                 portraitLyricsEntranceStartedAt = .now
@@ -1961,7 +1961,7 @@ struct NowPlayingScrubber: View {
                 guard !cancelledDuringGesture else { return }
                 if !isDragging {
                     guard player.duration.isFinite, player.duration > 0 else { return }
-                    dragDuration = player.duration
+                    dragDouble = player.duration
                     dragTrackID = player.currentTrack?.id
                     isDragging = true
                     player.isScrubbing = true
@@ -2030,7 +2030,7 @@ struct NowPlayingScrubber: View {
         guard isDragging else { return }
         isDragging = false
         dragTrackID = nil
-        dragDuration = 0
+        dragDouble = 0
         player.isScrubbing = false
     }
 

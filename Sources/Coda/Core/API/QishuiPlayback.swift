@@ -268,10 +268,10 @@ extension QishuiMusicAPI {
         } : nil
         defer { signed?.cancel() }
         let web: Result<[PlaybackResource], Error>
-        var fullDuration = 0
+        var fullDouble = 0
         do {
             let body = try await webTrack(trackID)
-            fullDuration = Self.integer(Self.number(Self.track(in: body)["duration"]))
+            fullDouble = Self.integer(Self.number(Self.track(in: body)["duration"]))
             web = .success(try await resolveStreams(body, fallbackDuration: fullDuration))
         } catch { web = .failure(error) }
         try Task.checkCancellation()

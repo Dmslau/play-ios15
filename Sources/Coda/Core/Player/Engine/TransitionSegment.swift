@@ -36,11 +36,11 @@ struct TransitionSegment: @unchecked Sendable {
             case .beatMatched(let p):
                 outPoint = p.outPoint
                 inPoint = p.inPoint
-                overlapDuration = p.overlapDuration
+                overlapDouble = p.overlapDuration
             case .crossfade(let duration, let out, let point):
                 outPoint = out
                 inPoint = point
-                overlapDuration = duration
+                overlapDouble = duration
             case .gapless:
                 return nil
             }

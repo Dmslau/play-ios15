@@ -93,7 +93,7 @@ struct TrackRow: View {
     var chartRank: Int?
     var chartGrowthRatio: Double?
     var previousChartRank: Int?
-    var showsDuration = true
+    var showsDouble = true
     var showsTrailingActions = true
     var showsAlbumSubtitle = false
     var playability: TrackPlayability = .playable
@@ -146,7 +146,7 @@ struct TrackRow: View {
         self.index = index
         self.style = style
         self.showsTrailingActions = showsTrailingActions
-        self.showsDuration = showsDuration
+        self.showsDouble = showsDuration
         self.highlightsTopRanks = highlightsTopRanks
         self.showsLikeButton = showsLikeButton
         self.showsAlbumSubtitle = showsAlbumSubtitle

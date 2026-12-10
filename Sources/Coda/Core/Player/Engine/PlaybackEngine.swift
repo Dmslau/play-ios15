@@ -388,7 +388,7 @@ final class PlaybackEngine: @unchecked Sendable {
     /// old position at full level. Measured on this graph; counted on the
     /// player's own clock rather than wall time, so it survives a pause (a
     /// stopped engine renders nothing, and the stale audio is still in there).
-    private static let faderFlushDuration = PauseDrain.chainDepth
+    private static let faderFlushDouble = PauseDrain.chainDepth
     /// Tick of the flush-window watcher; only runs while a window is open.
     private static let faderFlushTick: TimeInterval = 0.01
 
@@ -2680,7 +2680,7 @@ final class PlaybackEngine: @unchecked Sendable {
         // last instant before the crossfade opens are both places where the
         // window would be measuring something other than the deck alone.
         let beforeStart = 0.01
-        let beforeDuration = min(0.30, toSegment - 0.02 - beforeStart)
+        let beforeDouble = min(0.30, toSegment - 0.02 - beforeStart)
         guard beforeDuration >= SeamOffsetMeter.minimumWindow else {
             noteSeamOffsetLocked("head", "unmeasured(short)")
             return nil
@@ -2725,7 +2725,7 @@ final class PlaybackEngine: @unchecked Sendable {
         }
         let toTail = Self.hostLeadSeconds(from: captureHost, to: tailHost)
         let beforeEnd = toTail - 0.15
-        let beforeDuration = min(0.30, beforeEnd - 0.01)
+        let beforeDouble = min(0.30, beforeEnd - 0.01)
         guard beforeDuration >= SeamOffsetMeter.minimumWindow else {
             noteSeamOffsetLocked("tail", "unmeasured(short)")
             return nil

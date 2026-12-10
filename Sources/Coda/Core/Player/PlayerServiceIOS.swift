@@ -229,7 +229,7 @@ final class PlayerService: ObservableObject {
     // MARK: - Engine
 
     private let engine = AudioPlaybackDeck()
-    private var lastPlaybackCheckpoint = ContinuousClock.now
+    private var lastPlaybackCheckpoint = Date()
 
     /// Live playback position straight from the player, for smooth per-frame
     /// karaoke highlighting (the published `progress` is intentionally coarse).
@@ -800,7 +800,7 @@ final class PlayerService: ObservableObject {
             let previousQuality = servedQuality
             let previousQishuiQualityOption = servedQishuiQualityOption
             let previousBitrate = reportingBitrate
-            let previousDuration = duration
+            let previousDouble = duration
             let previousTrial = isTrial
             let previousUnblock = unblockSource
             let previousExternalTitle = externalQualityTitle
@@ -919,7 +919,7 @@ final class PlayerService: ObservableObject {
               let seconds = engine.currentPlaybackTime, seconds.isFinite else { return }
         samplePlaybackReporting(position: seconds, advancing: isPlaying && engine.state == .playing && !isBuffering)
         updateLyricsCursor(at: seconds)
-        if let actualDuration = engine.playbackDuration(referenceDuration: currentTrack?.duration ?? duration), abs(actualDuration - duration) > 0.1 {
+        if let actualDouble = engine.playbackDuration(referenceDuration: currentTrack?.duration ?? duration), abs(actualDuration - duration) > 0.1 {
             duration = actualDuration
             if let track = currentTrack { NowPlayingManager.shared.updateMetadata(for: track, duration: duration) }
         }

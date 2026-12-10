@@ -71,7 +71,7 @@ struct NowPlayingArtworkSwipe<Content: View>: View {
             isSettling = false
             return
         }
-        let outDuration = 0.18
+        let outDouble = 0.18
         withAnimation(.easeIn(duration: outDuration)) { offset = direction * travel }
         DispatchQueue.main.asyncAfter(deadline: .now() + outDuration) {
             action()

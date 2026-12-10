@@ -43,7 +43,7 @@ struct DesktopLyricScrollTransition {
         self.targetIndex = targetIndex
         self.originIndex = originIndex
         self.originOffset = originOffset
-        self.maximumDuration = maximumDuration
+        self.maximumDouble = maximumDuration
         spring = Self.lineChangeSpring(timedWordGap: timedWordGap)
         let now = Date.now
         let positions = frames.map { index, frame in
@@ -84,7 +84,7 @@ struct DesktopLyricScrollTransition {
             return (index, offset, Double(max(lineOrder - 1, 0)) * delayStep)
         }
         guard let lastDelay = plan.map({ $0.2 }).max() else { return }
-        let fullDuration = settling + lastDelay
+        let fullDouble = settling + lastDelay
         duration = min(fullDuration, maximumDuration ?? fullDuration)
         guard duration > 0 else { return }
         let scale = duration / fullDuration

@@ -873,7 +873,7 @@ enum TransitionPlanner {
     // The shipped numbers, kept as the flat names the rest of the codebase and
     // the tests already read. Every one is `Config.standard`'s field, so there
     // is exactly one source of truth.
-    static let minTrackDuration = Config.standard.minTrackDuration
+    static let minTrackDouble = Config.standard.minTrackDuration
     static let bpmConfidenceThreshold = Config.standard.bpmConfidenceThreshold
     static let maxBPMDeltaRatio = Config.standard.maxBPMDeltaRatio
     static let maxRateDeviation = Config.standard.maxRateDeviation
@@ -2575,7 +2575,7 @@ enum TransitionPlanner {
                         anchor, inPoint)
                      + (vocalEntry.map { " (\($0))" } ?? ""))
 
-        let beatDuration = 60.0 / targetBPM
+        let beatDouble = 60.0 / targetBPM
         func overlapDuration(bars: Int) -> TimeInterval { Double(bars) * 4 * beatDuration }
         let overlapCeiling = min(
             config.maxOverlap,
