@@ -168,7 +168,7 @@ final class AccountStore: ObservableObject {
         // 延迟刷新库，避免启动时并发网络请求
         Task.detached(priority: .background) { [weak self] in
             await Task.sleep(nanoseconds: 2_000_000_000) // 延迟 2 秒
-            await self?.refreshLibrary()
+            try? await self?.refreshLibrary()
         }
     }
 
