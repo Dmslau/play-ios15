@@ -15,11 +15,11 @@ struct PlaybackSyncStore {
         let previousRevision: UUID?
     }
     private var publishedQueues: [UUID: PublishedQueue] = [:]
-    private var lastQueueCleanup: [UUID: ContinuousClock.Instant] = [:]
-    private let now: @Sendable () -> ContinuousClock.Instant
+    private var lastQueueCleanup: [UUID: Date] = [:]
+    private let now: @Sendable () -> Date
     private var selectedQueue: URL?
 
-    init(now: @escaping @Sendable () -> ContinuousClock.Instant) {
+    init(now: @escaping @Sendable () -> Date) {
         self.now = now
     }
 

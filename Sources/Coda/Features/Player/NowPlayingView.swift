@@ -58,8 +58,8 @@ struct NowPlayingView: View {
     @State private var loadedArtwork = CachedImageState()
     @State private var loadedArtworkColors: ArtworkColors = .fallback
     @State private var portraitLyricsEntrancePresented = true
-    @State private var portraitLyricsEntranceStartedAt: ContinuousClock.Instant?
-    @State private var portraitLyricsExitStartedAt: ContinuousClock.Instant?
+    @State private var portraitLyricsEntranceStartedAt: Date?
+    @State private var portraitLyricsExitStartedAt: Date?
     @State private var portraitPreparedLyricsTrackID: Int?
     @State private var portraitArtworkPageFrame: CGRect = .zero
     @State private var portraitControlsCollapsed = false
