@@ -872,9 +872,8 @@ public struct IOSMainWindow: View {
             .task {
                 await DownloadManager.shared.start()
                 await account.bootstrap()
-                if settings.autoCheckUpdates {
-                    IOSUpdater.shared.check(interactive: false)
-                }
+                // iOS 15: 自动更新检查在旧系统上可能导致闪退（TrollStore/URLSession/UIActivityViewController
+                // 兼容性问题），已移除自动检查。用户可在“设置”里手动检查更新。
             }
             .task(id: needsSharedArtwork) {
                 artworkStore.setArtworkNeeded(needsSharedArtwork)
