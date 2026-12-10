@@ -48,7 +48,7 @@ struct AlbumDetailView: View {
 
     var body: some View {
         Group {
-            if let savedCollectionID, !downloads.network.connected || errorMessage != nil {
+            if let savedCollectionID, (!downloads.network.connected || errorMessage != nil) {
                 DownloadedMusicView(collectionID: savedCollectionID)
             } else { onlineContent }
         }

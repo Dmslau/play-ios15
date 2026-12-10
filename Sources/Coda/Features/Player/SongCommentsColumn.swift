@@ -126,8 +126,6 @@ struct SongCommentsColumn: View {
             }
             .padding(.vertical, Theme.Spacing.control)
         }
-        #if os(iOS)
-                #endif
         .refreshable { await model.reload() }
     }
 
@@ -242,7 +240,7 @@ struct SongCommentsColumn: View {
                     } else {
                         TextField("写下你的感受…", text: $model.draft)
                             .font(Theme.Typography.body)
-                            .lineLimit(1...4)
+                            .lineLimit(4)
                             .focused($isComposing)
                             .disabled(model.isSubmitting)
                             .padding(Theme.Spacing.control)

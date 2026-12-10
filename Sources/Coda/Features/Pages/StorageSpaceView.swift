@@ -16,16 +16,10 @@ struct StorageSpaceSections: View {
             Section {
                 VStack(alignment: .leading, spacing: Theme.Spacing.control) {
                     if let capacity = model.snapshot?.device {
-                        ViewThatFits(in: .horizontal) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(deviceName).font(Theme.Typography.cardTitle)
-                                Spacer()
-                                capacityText(capacity)
-                            }
-                            VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                                Text(deviceName).font(Theme.Typography.cardTitle)
-                                capacityText(capacity)
-                            }
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(deviceName).font(Theme.Typography.cardTitle)
+                            Spacer()
+                            capacityText(capacity)
                         }
                         StorageCapacityBar(capacity: capacity, appBytes: model.snapshot?.appBytes ?? 0)
                     } else if model.isLoading {

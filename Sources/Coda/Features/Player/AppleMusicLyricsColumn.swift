@@ -230,7 +230,8 @@ struct AppleMusicLyricsColumn: View {
                     // Keep confirmation through the scroll spring, including
                     // tapping the current line. A new tap cancels this task.
                     do {
-                        try await Task.sleep(nanoseconds: UInt64(reduceMotion ? 150 : 380) * 1_000_000)
+                        let sleepNs = UInt64(reduceMotion ? 150 : 380) * 1_000_000
+                        try await Task.sleep(nanoseconds: sleepNs)
                         for _ in 0..<40 {
                             try Task.checkCancellation()
                             guard seekFeedback?.id == feedback.id else { return }

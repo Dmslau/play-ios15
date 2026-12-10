@@ -340,8 +340,7 @@ struct CustomUnblockSource: UnblockSource {
                     throw UnblockMiss.noMatch
                 }
                 let token = token(for: .standard, declared: capabilities[platform] ?? [])
-                let clock = Date()
-                let start = clock.now
+                let start = Date()
                 let address = try await runtime.musicURL(platform: platform, quality: token, musicInfo: info)
                 guard let url = LXScriptRuntime.url(address), url.host != nil else {
                     throw UnblockMiss.noStream(String(localized: "返回的播放地址无效"))

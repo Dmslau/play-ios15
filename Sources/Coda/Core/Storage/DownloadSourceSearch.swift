@@ -261,6 +261,7 @@ final class DownloadSourceSearch: ObservableObject {
     nonisolated static func check(platform: String, token: String, info: [String: Any], runtime: LXScriptRuntime,
                                   duration: TimeInterval) async -> DownloadCandidateResult {
         let start = Date()
+        let clock = start
         do {
             let address = try await runtime.musicURL(platform: platform, quality: token, musicInfo: info)
             guard let url = LXScriptRuntime.url(address), url.host != nil,
@@ -277,9 +278,9 @@ final class DownloadSourceSearch: ObservableObject {
             let quality = CustomSourceDownload.servedQuality(header: probe.header, format: format,
                                                              byteCount: probe.byteCount, duration: duration)
                 ?? CustomSourcePin.quality(token: token)
-            let elapsed = (clock.now - start).components
+            let elapsed = clock.timeIntervalSince(start)
             return .found(.init(quality: quality, format: format, byteCount: probe.byteCount, bitrate: bitrate,
-                                elapsed: Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18))
+                                elapsed: elapsed))
         } catch {
             return .failed(PlaybackFailure.describe(error))
         }
