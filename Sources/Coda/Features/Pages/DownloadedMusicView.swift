@@ -84,33 +84,6 @@ struct DownloadedMusicView: View {
             await downloads.refreshLibrary()
             refreshGate.finish(ticket, success: true)
         }
-        #if os(iOS)
-        if #available(iOS 16.0, *) {
-            .toolbar {
-                if !trackLayout.usesPanel || isSelecting {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button(isSelecting ? String(localized: "完成") : String(localized: "选择")) {
-                            selectedIDs = []
-                            isSelecting.toggle()
-                        }
-                        .disabled(isRemoving || (!isSelecting && displayed.isEmpty))
-                        .accessibilityIdentifier("select-downloads")
-                    }
-                }
-            }
-        } else {
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button(isSelecting ? String(localized: "完成") : String(localized: "选择")) {
-                        selectedIDs = []
-                        isSelecting.toggle()
-                    }
-                    .disabled(isRemoving || (!isSelecting && displayed.isEmpty))
-                    .accessibilityIdentifier("select-downloads")
-                }
-            }
-        }
-        #endif
         .onChange(of: displayed.map(\.id)) { ids in
             selectedIDs.formIntersection(ids)
             if ids.isEmpty { isSelecting = false }

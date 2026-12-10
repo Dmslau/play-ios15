@@ -156,11 +156,6 @@ struct DetailArtworkBackground: ViewModifier {
             .preference(key: AppPageBackgroundKey.self,
                         value: usesArtworkBackground ? palette.background : nil)
             .environment(\.colorScheme, usesArtworkBackground ? (foregroundScheme ?? systemScheme) : systemScheme)
-            #if os(iOS)
-            if #available(iOS 16.0, *) {
-                .toolbarColorScheme(usesArtworkBackground ? (foregroundScheme ?? systemScheme) : systemScheme, for: .navigationBar, .tabBar)
-            }
-            #endif
             .task(id: "\(artworkURL ?? ""):\(usesArtworkBackground)") {
                 guard usesArtworkBackground,
                       let url = artworkURL.flatMap(URL.init(string:)) else { return }

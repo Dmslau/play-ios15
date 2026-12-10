@@ -48,8 +48,6 @@ struct IOSInlinePlaybackQueueView: View {
                     .listRowBackground(Color.clear)
             }
             .listStyle(.plain)
-            if #available(iOS 16.0, *) {
-                            }
             #if os(iOS)
             .environment(\.editMode, .constant(.active))
             #endif

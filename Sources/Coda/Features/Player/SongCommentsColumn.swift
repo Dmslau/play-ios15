@@ -127,9 +127,7 @@ struct SongCommentsColumn: View {
             .padding(.vertical, Theme.Spacing.control)
         }
         #if os(iOS)
-        if #available(iOS 16.0, *) {
-                    }
-        #endif
+                #endif
         .refreshable { await model.reload() }
     }
 
@@ -239,15 +237,17 @@ struct SongCommentsColumn: View {
                             .lineLimit(1...4)
                             .focused($isComposing)
                             .disabled(model.isSubmitting)
+                            .padding(Theme.Spacing.control)
+                            .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
                     } else {
                         TextField("写下你的感受…", text: $model.draft)
                             .font(Theme.Typography.body)
                             .lineLimit(1...4)
                             .focused($isComposing)
                             .disabled(model.isSubmitting)
+                            .padding(Theme.Spacing.control)
+                            .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
                     }
-                        .padding(Theme.Spacing.control)
-                        .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
                     Button {
                         Task {
                             if await model.send() {

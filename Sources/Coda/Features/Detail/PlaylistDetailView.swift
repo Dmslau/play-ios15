@@ -382,11 +382,6 @@ struct PlaylistDetailView: View {
                     .padding(Theme.Spacing.page)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            #if os(iOS)
-            if #available(iOS 16.0, *) {
-                .presentationDetents([.medium, .large])
-            }
-            #endif
         }
         .accessibilityLabel("更多操作")
         .accessibilityIdentifier("playlistMoreActions")

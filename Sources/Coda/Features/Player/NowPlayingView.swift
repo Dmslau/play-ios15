@@ -511,16 +511,16 @@ struct NowPlayingView: View {
             registerPortraitControlsActivity()
             if !expanded { portraitPageBehindArtwork = contentPage }
             if expanded {
-                portraitLyricsExitStartedAt = .now
+                portraitLyricsExitStartedAt = Date()
                 portraitLyricsEntrancePresented = false
                 portraitLyricsEntranceStartedAt = nil
             } else {
                 // Reversing an unfinished exit continues immediately.
                 let reversesExit = portraitLyricsExitStartedAt.map {
-                    $Date().timeIntervalSince(0) < .seconds(0.18)
+                    $0.timeIntervalSinceNow < 0.18
                 } ?? false
                 portraitLyricsEntrancePresented = reversesExit || reducePlayerMotion
-                portraitLyricsEntranceStartedAt = .now
+                portraitLyricsEntranceStartedAt = Date()
             }
         }
         .task(id: showsArtwork) {
@@ -1683,7 +1683,10 @@ struct NowPlayingTrackMoreMenu: View {
         } label: { Label("前往歌手", systemImage: "music.mic") }
         Divider()
         if let url = track.musicShareURL {
-            ShareLink(item: url) { Label("分享", systemImage: "square.and.arrow.up") }
+            Button("分享") {
+                Platform.copyToPasteboard(string: url.absoluteString)
+                ToastCenter.shared.show(String(localized: "链接已复制"))
+            }
         }
         TrackDownloadActions(track: track, showsIcons: true)
     }

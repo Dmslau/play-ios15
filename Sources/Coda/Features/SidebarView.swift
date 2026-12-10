@@ -697,26 +697,11 @@ struct AccountDetailsView: View {
     }
 
     private var rankingHeader: some View {
-        if #available(iOS 16.0, *) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: Theme.Spacing.component) {
-                    SectionHeader(title: "听歌排行", action: accountModuleAction(.playRanking))
-                        .fixedSize(horizontal: true, vertical: false)
-                    Spacer(minLength: 0)
-                    rankingPeriodPicker
-                }
-                VStack(alignment: .leading, spacing: Theme.Spacing.control) {
-                    SectionHeader(title: "听歌排行", action: accountModuleAction(.playRanking))
-                    rankingPeriodPicker
-                }
-            }
-        } else {
-            HStack(spacing: Theme.Spacing.component) {
-                SectionHeader(title: "听歌排行", action: accountModuleAction(.playRanking))
-                    .fixedSize(horizontal: true, vertical: false)
-                Spacer(minLength: 0)
-                rankingPeriodPicker
-            }
+        HStack(spacing: Theme.Spacing.component) {
+            SectionHeader(title: "听歌排行", action: accountModuleAction(.playRanking))
+                .fixedSize(horizontal: true, vertical: false)
+            Spacer(minLength: 0)
+            rankingPeriodPicker
         }
     }
 

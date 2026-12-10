@@ -475,26 +475,7 @@ struct MainWindow: View {
 
     #if os(iOS)
     private var splitInterface: some View {
-        if #available(iOS 16.0, *) {
-            NavigationSplitView(columnVisibility: .constant(.all)) {
-                sidebarColumn
-            } detail: {
-                IPadDetailColumnContent(geometry: mainColumnGeometry) {
-                    detailStack
-                }
-                .overlay {
-                    if settings.showMainWindowAmbientBackground {
-                        MainWindowAmbientBackground(
-                            colors: artworkStore.colors,
-                            intensity: settings.mainWindowAmbientBackgroundIntensity
-                        )
-                        .ignoresSafeArea(.container, edges: [.top, .bottom])
-                    }
-                }
-            }
-        } else {
-            sidebarColumn
-        }
+        sidebarColumn
     }
 
     @ViewBuilder

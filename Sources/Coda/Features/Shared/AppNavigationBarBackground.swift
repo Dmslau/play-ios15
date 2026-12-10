@@ -159,27 +159,9 @@ private struct AppRootNavigationTitle: ViewModifier {
     func body(content: Content) -> some View {
         content
             #if os(iOS)
-            if #available(iOS 16.0, *) {
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(drawsTitle ? .inline : .large)
-                .environment(\.appTabRootTitle, drawsTitle ? title : nil)
-                .toolbar {
-                    if drawsTitle {
-                        ToolbarItem(placement: .principal) {
-                            Text(title)
-                                .font(.headline)
-                                .opacity(mainTitleHidden ? 1 : 0)
-                                .animation(.easeInOut(duration: 0.2), value: mainTitleHidden)
-                                .accessibilityHidden(!mainTitleHidden)
-                        }
-                    }
-                }
-                .toolbarBackground(drawsTitle && !mainTitleHidden ? .hidden : .automatic, for: .navigationBar)
-            } else {
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
-                .environment(\.appTabRootTitle, drawsTitle ? title : nil)
-            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(drawsTitle ? .inline : .large)
+            .environment(\.appTabRootTitle, drawsTitle ? title : nil)
             #else
             .navigationTitle(compactWindowLayout ? "" : title)
             .toolbar {
@@ -208,10 +190,6 @@ private struct AppNavigationBarBackground: ViewModifier {
     func body(content: Content) -> some View {
         titleTracking(content)
             #if os(iOS)
-            if #available(iOS 16.0, *) {
-                .toolbarRole(.navigationStack)
-                .toolbar(phoneLayout.isEnabled && !phoneLandscapeChrome ? .visible : .hidden, for: .navigationBar)
-            }
             .modifier(PhoneNavigationGlass(backgroundColor: pageBackground))
             #else
             // MainWindowConfigurator controls NSToolbar visibility. Hiding the
