@@ -237,10 +237,9 @@ struct AppleMusicLyricsColumn: View {
                             guard seekFeedback?.id == feedback.id else { return }
                             if !isDesktopAnimating,
                                let frame = scrollGeometry.frames[feedback.index], let offset = scrollGeometry.offset,
-                               cursor.activeIndex == feedback.index,
-                               abs(frame.minY + frame.height * anchor.y + offset
-                                   - viewport.size.height * anchor.y) <= 2 {
-                                break
+                               cursor.activeIndex == feedback.index {
+                                let diff = abs(frame.minY + frame.height * anchor.y + offset - viewport.size.height * anchor.y)
+                                if diff <= 2 { break }
                             }
                             try await Task.sleep(nanoseconds: 50 * 1_000_000)
                         }
