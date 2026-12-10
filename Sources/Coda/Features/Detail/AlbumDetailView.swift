@@ -48,27 +48,6 @@ struct AlbumDetailView: View {
 
     var body: some View {
         onlineContent
-            .panelRefresh(key: "album:\(albumID):\(account.libraryRevision):\(MusicProviderContext.shared.authenticationKey ?? "guest")") { force in
-            if downloads.network.connected { await load(force: force) }
-        }
-        .phoneCoverFlow(title: album?.name ?? "", tracks: displayedTracks, isLoading: isLoading && errorMessage == nil, cover: album?.picUrl, source: .album(albumID),
-                        context: album.map { .album(id: albumID, name: $0.name) })
-        .safeAreaInset(edge: .top) {
-            PanelRefreshFailure(message: album == nil ? nil : errorMessage) {
-                Task { await load() }
-            }
-        }
-        .toolbar {
-            if errorMessage != nil, downloads.network.connected, album != nil {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
-                        .accessibilityLabel("重试")
-                        .help("重试")
-                }
-            } else {
-                EmptyView()
-            }
-        }
     }
 
     private var otherAlbumLoading: HorizontalPageLoading {
@@ -128,6 +107,27 @@ struct AlbumDetailView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+        .panelRefresh(key: "album:\(albumID):\(account.libraryRevision):\(MusicProviderContext.shared.authenticationKey ?? "guest")") { force in
+            if downloads.network.connected { await load(force: force) }
+        }
+        .phoneCoverFlow(title: album?.name ?? "", tracks: displayedTracks, isLoading: isLoading && errorMessage == nil, cover: album?.picUrl, source: .album(albumID),
+                        context: album.map { .album(id: albumID, name: $0.name) })
+        .safeAreaInset(edge: .top) {
+            PanelRefreshFailure(message: album == nil ? nil : errorMessage) {
+                Task { await load() }
+            }
+        }
+        .toolbar {
+            if errorMessage != nil, downloads.network.connected, album != nil {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
+                        .accessibilityLabel("重试")
+                        .help("重试")
+                }
+            } else {
+                EmptyView()
+            }
+        }
     }
 
     private var provider: MusicProvider { account.provider(for: albumID) }
