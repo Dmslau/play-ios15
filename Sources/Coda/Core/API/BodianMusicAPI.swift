@@ -574,8 +574,8 @@ final class BodianMusicAPI {
         var wordTiming = true
         for raw in content.components(separatedBy: .newlines) {
             let line = raw.trimmingCharacters(in: .whitespaces)
-            guard let head = line.firstMatch(of: #/^\[(\d+):(\d+(?:\.\d+)?)\]/#),
-                  let minutes = Int(head.output.1), let seconds = Double(head.output.2) else { continue }
+            guard let head = regexFirstGroup(line, #"^\[(\d+):(\d+(?:\.\d+)?)\]/#),
+                  let minutes = Int(head.groups[0]), let seconds = Double(head.groups[1]) else { continue }
             let start = minutes * 60_000 + Int((seconds * 1000).rounded())
             let body = String(line[head.range.upperBound...])
             let words = regexGroups(String(body), #"<(-?\d+),(-?\d+)>([^<]*)"#)

@@ -480,11 +480,11 @@ enum AlternativeLyricsAPI {
             }
             lrc.append(timestamp + plain)
             let timed = words.compactMap { word -> String? in
-                guard let offset = Int(word.output.1), offset <= Int.max - start else { return nil }
-                return "(\(start + offset),\(word.output.2),0)\(word.output.3)"
+                guard let offset = Int(word.groups[0]), offset <= Int.max - start else { return nil }
+                return "(\(start + offset),\(word.groups[1]),0)\(word.groups[2])"
             }
             guard timed.count == words.count else { continue }
-            yrc.append("[\(start),\(head.output.2)]\(timed.joined())")
+            yrc.append("[\(start),\(head.groups[1])]\(timed.joined())")
         }
         return try response(lrc: lrc.joined(separator: "\n"),
                             translation: translatedLRC.isEmpty ? nil : translatedLRC.joined(separator: "\n"),

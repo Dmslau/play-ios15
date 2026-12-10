@@ -105,10 +105,10 @@ enum NeteaseCDNHost {
               let twin = alternate(for: url),
               let host = url.host?.lowercased(),
               let twinHost = twin.host else { return nil }
-        let twinFailed = hosts.withLock { table in
-            table[host, default: HostState()].failedAt = now
-            return isFresh(table[twinHost], now: now)
-        }
+        hostsLock.lock()
+        hosts[host, default: HostState()].failedAt = now
+        let twinFailed = isFresh(hosts[twinHost], now: now)
+        hostsLock.unlock()
         log.notice("CDN host \(host, privacy: .public) unreachable\(twinFailed ? ", twin too" : ", switching to its twin", privacy: .public)")
         return twinFailed ? nil : twin
     }
@@ -129,13 +129,13 @@ enum NeteaseCDNHost {
         guard let twin = alternate(for: url),
               let host = url.host?.lowercased(),
               let twinHost = twin.host else { return url }
-        let useTwin = hosts.withLock { table in
-            let state = table[host], twinState = table[twinHost]
-            guard isFresh(state, now: now) else { return false }
-            guard isFresh(twinState, now: now) else { return true }
-            return (twinState?.answeredAt ?? -.infinity) > (state?.answeredAt ?? -.infinity)
-        }
-        return useTwin ? twin : url
+        hostsLock.lock()
+        let state = hosts[host], twinState = hosts[twinHost]
+        guard isFresh(state, now: now) else { hostsLock.unlock(); return url }
+        guard isFresh(twinState, now: now) else { hostsLock.unlock(); return twin }
+        let result = (twinState?.answeredAt ?? -.infinity) > (state?.answeredAt ?? -.infinity)
+        hostsLock.unlock()
+        return result ? twin : url
     }
 
     private static func isFresh(_ state: HostState?, now: TimeInterval) -> Bool {
@@ -145,6 +145,8 @@ enum NeteaseCDNHost {
 
     /// Forgets every host, for tests.
     static func reset() {
-        hosts.withLock { $0.removeAll() }
+        hostsLock.lock()
+        hosts.removeAll()
+        hostsLock.unlock()
     }
 }

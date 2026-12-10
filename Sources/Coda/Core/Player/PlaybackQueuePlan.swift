@@ -269,7 +269,7 @@ enum PersonalFMRefill {
             guard isCurrent() else { return .superseded }
             if let tracks, !tracks.isEmpty { return .loaded(tracks) }
             if attempt < 2 {
-                try? await Task.sleep(for: retryDelay)
+                try? await Task.sleep(nanoseconds: UInt64(retryDelay * 1_000_000_000))
                 guard isCurrent() else { return .superseded }
             }
         }

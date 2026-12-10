@@ -362,7 +362,7 @@ final class PlayerService: ObservableObject {
 
         clockSampling = Task { @MainActor [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(33))
+                try? await Task.sleep(nanoseconds: 33_000_000)
                 guard !Task.isCancelled else { return }
                 self?.samplePlaybackClock()
             }
@@ -649,7 +649,7 @@ final class PlayerService: ObservableObject {
                 try? await Task.sleep(for: .milliseconds(50))
             }
             for (index, delay) in [0, 400, 1200, 3000].enumerated() {
-                if delay > 0 { try? await Task.sleep(for: .milliseconds(delay)) }
+                if delay > 0 { try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000)) }
                 guard !Task.isCancelled, let self else { return }
                 self.resyncLyricsToPlayback(force: index == 0)
             }
@@ -927,7 +927,7 @@ final class PlayerService: ObservableObject {
             progress = seconds
             NowPlayingManager.shared.updateElapsed(seconds, rate: Double(engine.rate))
         }
-        if isPlaying, lastPlaybackCheckpoint.duration(to: .now) >= .seconds(20) { persistState() }
+        if isPlaying, Date().timeIntervalSince(lastPlaybackCheckpoint) >= 20 { persistState() }
     }
 
     func toggleShuffle() {

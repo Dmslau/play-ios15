@@ -219,7 +219,7 @@ final class AggregateFeed<Item: Identifiable> where Item.ID == Int {
     private var lastError: Error?
     private var isCancelled = false
 
-    init(providers: [MusicProvider], pageSize: Int, grace: Duration, mergesWithinProvider: Bool = false,
+    init(providers: [MusicProvider], pageSize: Int, grace: Double, mergesWithinProvider: Bool = false,
          identity: @escaping (Item) -> SearchIdentity?, prefers: @escaping @MainActor (Item) -> Bool, fetch: @escaping Fetch) {
         self.providers = providers
         self.pageSize = pageSize

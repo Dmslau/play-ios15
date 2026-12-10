@@ -139,7 +139,7 @@ enum QQMusicAdditionalLogin {
                 try await socket.send(.data(QQMusicQRSocket.subscribe(id)))
                 let ping = Task {
                     while !Task.isCancelled {
-                        try await Task.sleep(for: .seconds(30))
+                        try await Task.sleep(nanoseconds: 30_000_000_000)
                         try await socket.send(.data(Data([0xc0, 0])))
                     }
                 }
