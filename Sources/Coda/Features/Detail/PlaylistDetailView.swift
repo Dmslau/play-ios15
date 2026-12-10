@@ -206,8 +206,7 @@ struct PlaylistDetailView: View {
         .musicLibraryNavigationTitle(displayedDetail?.name ?? String(localized: "歌单"), enabled: true)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        .scrollDismissesKeyboard(.interactively)
-        #endif
+                #endif
     }
 
     @ViewBuilder

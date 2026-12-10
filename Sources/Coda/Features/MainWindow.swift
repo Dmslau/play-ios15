@@ -510,8 +510,7 @@ struct MainWindow: View {
                 .toolbar(removing: .sidebarToggle)
         } else {
             if #available(iOS 16.0, *) {
-                sidebar.navigationSplitViewColumnWidth(min: 300, ideal: 332, max: 360)
-            }
+                sidebar            }
         }
     }
     #endif

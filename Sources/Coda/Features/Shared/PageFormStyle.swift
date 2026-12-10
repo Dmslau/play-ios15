@@ -46,8 +46,7 @@ private struct PageFormStyleModifier: ViewModifier {
         if UIDevice.current.userInterfaceIdiom == .pad {
             content
                 .formStyle(.grouped)
-                .scrollContentBackground(.hidden)
-        } else {
+                        } else {
             content.formStyle(.grouped)
         }
         #else

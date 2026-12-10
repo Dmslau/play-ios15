@@ -83,7 +83,7 @@ final class PlatformMusicAPI {
         return origin.map(source)
     }
     private func persist() {
-        saveAfter = .now + .milliseconds(500)
+        saveAfter = .now() + .milliseconds(500)
         guard saveTask == nil else { return }
         saveTask = Task { [weak self] in
             guard let self else { return }
@@ -1858,12 +1858,4 @@ extension PlatformMusicAPI {
         let ticket = MusicProviderContext.shared.ticket
         let items = try await BodianMusicAPI.shared.followedArtists()
         try MusicProviderContext.shared.check(ticket)
-        let result = try items.map { item in
-            let id = Self.identifier(provider: .bodian, kind: "artist", value: item.id)
-            catalog.artists[id] = item
-            return try Self.decode(ArtistSummary.self, ["id": id, "name": item.name, "picUrl": item.coverURL?.absoluteString ?? "", "followed": true])
-        }
-        persist()
-        return result
-    }
-}
+        let result = try items.map { ite

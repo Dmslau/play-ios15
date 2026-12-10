@@ -236,8 +236,7 @@ struct PhoneCoverFlow: View {
             .clipped()
             .statusBarHidden()
             if #available(iOS 16.0, *) {
-                .persistentSystemOverlays(.hidden)
-            }
+                            }
             .transition(.opacity)
             .onAppear {
                 // A search field underneath must not keep the keyboard up.

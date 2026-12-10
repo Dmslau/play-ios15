@@ -128,8 +128,7 @@ struct SongCommentsColumn: View {
         }
         #if os(iOS)
         if #available(iOS 16.0, *) {
-            .scrollDismissesKeyboard(.interactively)
-        }
+                    }
         #endif
         .refreshable { await model.reload() }
     }

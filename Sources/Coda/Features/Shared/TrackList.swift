@@ -1029,8 +1029,7 @@ struct AddToPlaylistSheet: View {
             #if os(iOS)
             if #available(iOS 16.0, *) {
                 .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-            }
+                            }
             #endif
     }
 

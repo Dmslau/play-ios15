@@ -574,8 +574,7 @@ private struct AggregateSongsPage: View {
         .musicLibraryNavigationTitle(page.title, enabled: true)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        .scrollDismissesKeyboard(.interactively)
-        #endif
+                #endif
     }
 
     private func header(_ displayed: [Track]) -> some View {

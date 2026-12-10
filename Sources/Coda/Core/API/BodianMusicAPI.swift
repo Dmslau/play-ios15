@@ -606,7 +606,7 @@ final class BodianMusicAPI {
     }
 
     /// iOS 15 兼容的正则辅助：用 NSRegularExpression 替代 iOS 16+ 的 Regex / firstMatch(of:) / matches(of:) / .output。
-    private static func regexGroups(_ text: String, _ pattern: String) -> [(match: Substring, range: Range<String.Index>, groups: [Substring])] {
+    private static nonisolated func regexGroups(_ text: String, _ pattern: String) -> [(match: Substring, range: Range<String.Index>, groups: [Substring])] {
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
         let range = NSRange(text.startIndex..., in: text)
         return regex.matches(in: text, range: range).compactMap { match in
@@ -620,7 +620,7 @@ final class BodianMusicAPI {
         }
     }
 
-    private static func regexFirstGroup(_ text: String, _ pattern: String) -> (match: Substring, range: Range<String.Index>, groups: [Substring])? {
+    private static nonisolated func regexFirstGroup(_ text: String, _ pattern: String) -> (match: Substring, range: Range<String.Index>, groups: [Substring])? {
         regexGroups(text, pattern).first
     }
 

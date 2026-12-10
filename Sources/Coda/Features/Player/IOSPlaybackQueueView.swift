@@ -49,8 +49,7 @@ struct IOSInlinePlaybackQueueView: View {
             }
             .listStyle(.plain)
             if #available(iOS 16.0, *) {
-                .scrollContentBackground(.hidden)
-            }
+                            }
             #if os(iOS)
             .environment(\.editMode, .constant(.active))
             #endif
