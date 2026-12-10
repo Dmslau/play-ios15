@@ -50,9 +50,9 @@ struct AlbumDetailView: View {
         let showDownloaded = savedCollectionID != nil && (!downloads.network.connected || errorMessage != nil)
         Group {
             if showDownloaded, let id = savedCollectionID {
-                DownloadedMusicView(collectionID: id)
+                AnyView(DownloadedMusicView(collectionID: id))
             } else {
-                onlineContent
+                AnyView(onlineContent)
             }
         }
         .panelRefresh(key: "album:\(albumID):\(account.libraryRevision):\(MusicProviderContext.shared.authenticationKey ?? "guest")") { force in
