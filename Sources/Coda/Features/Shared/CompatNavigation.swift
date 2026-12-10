@@ -22,7 +22,12 @@ struct CompatNavigationStack<Content: View>: View {
 
 struct CompatNavigationStackPath<Path: Hashable, Content: View>: View {
     let path: Binding<[Path]>
-    @ViewBuilder let content: () -> Content
+    let content: @escaping () -> Content
+
+    init(path: Binding<[Path]>, @ViewBuilder content: @escaping () -> Content) {
+        self.path = path
+        self.content = content
+    }
 
     var body: some View {
         if #available(iOS 16.0, *) {

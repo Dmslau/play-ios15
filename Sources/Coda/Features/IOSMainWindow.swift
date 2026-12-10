@@ -1346,19 +1346,12 @@ public struct IOSMainWindow: View {
         _ tab: IOSTab,
         @ViewBuilder _ content: () -> Content
     ) -> some View {
-        if #available(iOS 16.0, *) {
-            CompatNavigationStackPath(path: binding(for: tab)) {
-                content()
-                    .appDestinations()
-            }
-            .environment(\.phoneLandscapeChrome, isPhoneLandscape)
-        } else {
-            NavigationView {
-                content()
-                    .appDestinations()
-            }
-            .environment(\.phoneLandscapeChrome, isPhoneLandscape)
+        CompatNavigationStackPath(path: binding(for: tab)) {
+            content()
+                .appDestinations()
         }
+        // The title bar goes too; `landscapeBackButton` stands in for its back button.
+        .environment(\.phoneLandscapeChrome, isPhoneLandscape)
     }
 
     /// Every tab stays mounted. The shown one sits in place and the others wait off to
