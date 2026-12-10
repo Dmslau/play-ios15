@@ -31,7 +31,7 @@ struct NowPlayingControlsTouchObserver: UIViewRepresentable {
         private weak var observedWindow: UIWindow?
         private lazy var observer: UILongPressGestureRecognizer = {
             let gesture = UILongPressGestureRecognizer(target: self, action: #selector(touchChanged(_:)))
-            gesture.minimumPressDouble = 0
+            gesture.minimumPressDuration = 0
             gesture.allowableMovement = .greatestFiniteMagnitude
             gesture.cancelsTouchesInView = false
             gesture.delaysTouchesBegan = false

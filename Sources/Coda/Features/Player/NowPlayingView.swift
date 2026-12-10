@@ -1960,7 +1960,7 @@ struct NowPlayingScrubber: View {
                 guard !cancelledDuringGesture else { return }
                 if !isDragging {
                     guard player.duration.isFinite, player.duration > 0 else { return }
-                    dragDouble = player.duration
+                    dragDuration = player.duration
                     dragTrackID = player.currentTrack?.id
                     isDragging = true
                     player.isScrubbing = true
@@ -2029,7 +2029,7 @@ struct NowPlayingScrubber: View {
         guard isDragging else { return }
         isDragging = false
         dragTrackID = nil
-        dragDouble = 0
+        dragDuration = 0
         player.isScrubbing = false
     }
 

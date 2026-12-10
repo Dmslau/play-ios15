@@ -14,7 +14,7 @@ private struct LyricsScrollTracking: ViewModifier {
 
     @State private var resumeTask: Task<Void, Never>?
 
-    private static let holdDuration: Double = .seconds(3)
+    private static let holdDuration: Double = 3.0
 
     func body(content: Content) -> some View {
         Group {

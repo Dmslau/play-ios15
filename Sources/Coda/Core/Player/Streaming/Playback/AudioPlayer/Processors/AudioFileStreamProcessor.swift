@@ -308,7 +308,7 @@ final class AudioFileStreamProcessor {
             }
 
             entry.sampleRate = Float(audioStreamFormat.mSampleRate)
-            entry.packetDouble = Double(audioStreamFormat.mFramesPerPacket) / Double(entry.sampleRate)
+            entry.packetDuration = Double(audioStreamFormat.mFramesPerPacket) / Double(entry.sampleRate)
 
             var packetBufferSize: UInt32 = 0
             var status = fileStreamGetProperty(value: &packetBufferSize,

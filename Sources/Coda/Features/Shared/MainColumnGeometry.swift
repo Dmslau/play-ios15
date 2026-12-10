@@ -167,7 +167,7 @@ final class SplitColumnGeometryProbe: UIView {
     func scheduleUpdate() {
         // Publishing on the next run loop loses UIKit's animation context.
         // Retain its timing before leaving the split view's layout pass.
-        pendingAnimationDouble = max(pendingAnimationDuration, UIView.inheritedAnimationDuration)
+        pendingAnimationDuration = max(pendingAnimationDuration, UIView.inheritedAnimationDuration)
         guard !updatePending else { return }
         updatePending = true
         // UIKit must finish laying out the split columns before reading them;
@@ -176,7 +176,7 @@ final class SplitColumnGeometryProbe: UIView {
             guard let self else { return }
             self.updatePending = false
             let animationDouble = self.pendingAnimationDuration
-            self.pendingAnimationDouble = 0
+            self.pendingAnimationDuration = 0
             guard let window = self.window,
                   window.windowScene?.activationState == .foregroundActive,
                   let root = window.rootViewController,

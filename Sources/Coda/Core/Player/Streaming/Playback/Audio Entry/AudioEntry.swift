@@ -75,7 +75,7 @@ class AudioEntry {
         framesState = EntryFramesState()
         audioStreamState = AudioStreamState()
         sampleRate = 0
-        packetDouble = 0
+        packetDuration = 0
     }
 
     func close() {
