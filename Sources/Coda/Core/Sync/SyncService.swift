@@ -327,7 +327,7 @@ final class SyncService: ObservableObject {
         let scheduledConnectionID = connectionID
         // A bounded window coalesces bursts without starving continuous changes.
         coalescingTask = Task { [weak self] in
-            do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+            do { try await Task.sleep(nanoseconds: 600 * 1_000_000) } catch { return }
             guard let self, self.connectionID == scheduledConnectionID else { return }
             self.coalescingTask = nil
             self.ensureSyncTask()

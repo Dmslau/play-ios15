@@ -646,7 +646,7 @@ final class PlayerService: ObservableObject {
                 guard !Task.isCancelled, let self else { return }
                 if self.pendingSeek == nil, !self.isBuffering, !self.isScrubbing,
                    self.engine.currentPlaybackTime != nil { break }
-                try? await Task.sleep(for: .milliseconds(50))
+                try? await Task.sleep(nanoseconds: 50 * 1_000_000)
             }
             for (index, delay) in [0, 400, 1200, 3000].enumerated() {
                 if delay > 0 { try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000)) }

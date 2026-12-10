@@ -210,7 +210,7 @@ struct AppleMusicLyricsColumn: View {
                     // A revised lazy height can end the native scroll short of
                     // the destination; never leave rows displaced afterwards.
                     guard let current = movement else { return }
-                    do { try await Task.sleep(for: .seconds(current.duration + 0.4)) } catch { return }
+                    do { try await Task.sleep(nanoseconds: UInt64(current.duration + 0.4 * 1_000_000_000)) } catch { return }
                     if movement?.id == current.id { movement = nil }
                     #endif
                 }
@@ -230,7 +230,7 @@ struct AppleMusicLyricsColumn: View {
                     // Keep confirmation through the scroll spring, including
                     // tapping the current line. A new tap cancels this task.
                     do {
-                        try await Task.sleep(for: .milliseconds(reduceMotion ? 150 : 380))
+                        try await Task.sleep(nanoseconds: reduceMotion ? 150 : 380 * 1_000_000)
                         for _ in 0..<40 {
                             try Task.checkCancellation()
                             guard seekFeedback?.id == feedback.id else { return }
@@ -241,7 +241,7 @@ struct AppleMusicLyricsColumn: View {
                                    - viewport.size.height * anchor.y) <= 2 {
                                 break
                             }
-                            try await Task.sleep(for: .milliseconds(50))
+                            try await Task.sleep(nanoseconds: 50 * 1_000_000)
                         }
                     } catch { return }
                     guard seekFeedback?.id == feedback.id else { return }
@@ -472,7 +472,7 @@ struct AppleMusicLyricsColumn: View {
             // the measured positions instead of dropping the prepared offset.
             current.start(at: .now, frames: scrollGeometry.frames, scrollOffset: offset, viewportHeight: height)
             withTransaction(transaction) { movement = current }
-            try await Task.sleep(for: .seconds(current.duration + 0.05))
+            try await Task.sleep(nanoseconds: UInt64(current.duration + 0.05 * 1_000_000_000))
         } catch { return }
         guard !Task.isCancelled, movement?.id == current.id else { return }
         withTransaction(transaction) { movement = nil }

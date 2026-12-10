@@ -581,7 +581,7 @@ struct PhoneCoverFlow: View {
     }
 
     private func pause(_ seconds: Double) async -> Bool {
-        (try? await Task.sleep(for: .seconds(seconds))) != nil
+        (try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))) != nil
     }
 
     /// Songs just opened may still be on their way. False when the turn was called off.

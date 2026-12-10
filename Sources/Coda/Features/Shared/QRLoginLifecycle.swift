@@ -20,7 +20,7 @@ enum QRLoginForeground {
     static func wait() async throws {
         #if os(iOS)
         while UIApplication.shared.applicationState != .active {
-            try await Task.sleep(for: .milliseconds(300))
+            try await Task.sleep(nanoseconds: 300 * 1_000_000)
         }
         #endif
         try Task.checkCancellation()
@@ -83,7 +83,7 @@ enum QRLoginForeground {
             do { return try await operation() }
             catch let error where isTransient(error) && attempt < 8 {
                 attempt += 1
-                try await Task.sleep(for: .seconds(1))
+                try await Task.sleep(nanoseconds: UInt64(1 * 1_000_000_000))
             }
         }
     }

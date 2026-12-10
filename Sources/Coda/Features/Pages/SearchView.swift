@@ -367,7 +367,7 @@ struct SearchView: View {
             let keyword = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
             guard provider.supports(.searchSuggestions) else { return }
             do {
-                try await Task.sleep(for: .milliseconds(250))
+                try await Task.sleep(nanoseconds: 250 * 1_000_000)
                 let items = try await SearchKeywords.load(provider: provider, keyword: keyword)
                 guard !Task.isCancelled, keyword == searchText.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
                 searchKeywords = Array(items.filter { $0 != keyword }.prefix(8))

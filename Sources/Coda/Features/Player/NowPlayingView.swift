@@ -525,7 +525,7 @@ struct NowPlayingView: View {
         }
         .task(id: showsArtwork) {
             guard showsArtwork, portraitPageBehindArtwork != .lyrics else { return }
-            do { try await Task.sleep(for: .seconds(0.6)) } catch { return }
+            do { try await Task.sleep(nanoseconds: UInt64(0.6 * 1_000_000_000)) } catch { return }
             guard showsArtwork else { return }
             portraitPageBehindArtwork = .lyrics
         }
@@ -1577,7 +1577,7 @@ struct NowPlayingTrackMoreMenu: View {
         menu.task(id: usesPortraitStyle && player.showNowPlaying ? track.id : nil) {
             // Skipping through songs should not search for each of them.
             guard player.showNowPlaying, usesPortraitStyle,
-                  (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+                  (try? await Task.sleep(nanoseconds: UInt64(1 * 1_000_000_000))) != nil else { return }
             await PlaybackPlatforms.shared.prepare(track)
         }
     }
@@ -1927,7 +1927,7 @@ struct NowPlayingScrubber: View {
                 .task(id: ScrubberTick(interval: interval, running: updatesContinuously)) {
                     guard updatesContinuously else { return }
                     while !Task.isCancelled {
-                        try? await Task.sleep(for: .seconds(interval))
+                        try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
                         guard !Task.isCancelled else { return }
                         self.tick &+= 1
                     }

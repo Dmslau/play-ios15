@@ -799,7 +799,7 @@ struct MainWindowConfigurator: NSViewRepresentable {
                         self.fullScreenUpdate?.cancel()
                         // Reapply once SwiftUI finishes committing window chrome.
                         self.fullScreenUpdate = Task { @MainActor [weak self] in
-                            do { try await Task.sleep(for: .milliseconds(100)) }
+                            do { try await Task.sleep(nanoseconds: 100 * 1_000_000) }
                             catch { return }
                             self?.reassertChromeState()
                         }

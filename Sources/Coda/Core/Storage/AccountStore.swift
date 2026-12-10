@@ -412,7 +412,7 @@ final class AccountStore: ObservableObject {
         qqRenewalTask = Task { [weak self] in
             let auth = QQMusicAuth.shared
             while !Task.isCancelled, let delay = auth.nextRenewalCheckDelay() {
-                try? await Task.sleep(for: .seconds(delay))
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
                 guard !Task.isCancelled, let self, self.provider == .qq, auth.isLoggedIn else { return }
                 if await auth.refreshCredentialIfNeeded(), self.provider == .qq {
                     try? MusicAccountManager.shared.rememberCurrent()
