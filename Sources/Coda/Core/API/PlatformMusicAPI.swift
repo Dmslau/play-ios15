@@ -22,7 +22,7 @@ final class PlatformMusicAPI {
     private var catalogLoad: Task<Catalog, Never>?
     private let catalogWriter = DispatchQueue(label: "wow.caicai.coda.platform-catalog", qos: .utility)
     private var saveTask: Task<Void, Never>?
-    private var saveAfter: DispatchTime = .now
+    private var saveAfter: DispatchTime = DispatchTime.now()
     private var qqFMAccount: String?
     private var qqFMPage = 1
     private var qqFMRequest: UUID?
@@ -83,7 +83,7 @@ final class PlatformMusicAPI {
         return origin.map(source)
     }
     private func persist() {
-        saveAfter = .now() + .milliseconds(500)
+        saveAfter = DispatchTime.now() + .milliseconds(500)
         guard saveTask == nil else { return }
         saveTask = Task { [weak self] in
             guard let self else { return }
