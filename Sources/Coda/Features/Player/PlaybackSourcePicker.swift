@@ -1,0 +1,156 @@
+import SwiftUI
+
+/// 音源优选: 列出当前可用的第三方音源，供切换播放。
+struct PlaybackSourcePicker: View {
+    let track: Track
+    @EnvironmentObject private var player: PlayerService
+    @ObservedObject private var settings = SettingsManager.shared
+    @StateObject private var search: DownloadSourceSearch
+    @Environment(\.dismiss) private var dismiss
+
+    private enum Best: Equatable {
+        case custom(CustomSourcePin, AudioQuality)
+    }
+
+    init(track: Track) {
+        self.track = track
+        _search = StateObject(wrappedValue: DownloadSourceSearch(track: track))
+    }
+
+    var body: some View {
+        CompatNavigationStack {
+            Form {
+                Section {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(track.name).font(.headline).lineLimit(2)
+                        Text(currentDescription).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                    .padding(.vertical, 2)
+                }
+                CustomSourceSections(search: search, bestPin: bestPin, currentPin: currentPin) { pin, _ in
+                    choose(.custom(pin))
+                }
+            }
+            .pageFormRows()
+            .pageFormStyle()
+            .navigationTitle("音源优选")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { reload() } label: { Label("重新查询", systemImage: "arrow.clockwise") }
+                        .disabled(isComparing)
+                        .help("重新查询")
+                }
+            }
+            .disabled(player.isSwitchingAudioQuality)
+            .overlay {
+                if player.isSwitchingAudioQuality {
+                    ProgressView("正在切换音源…")
+                        .padding(16)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 520, idealWidth: 560, minHeight: 550, idealHeight: 680)
+        #endif
+        .task { reload() }
+        .onDisappear { search.cancel() }
+        .onChange(of: player.currentTrack?.id) { id in
+            if id != track.id { dismiss() }
+        }
+    }
+
+    // MARK: - Current and best
+
+    private var isCurrentTrack: Bool { player.currentTrack?.id == track.id }
+
+    private var currentPin: CustomSourcePin? {
+        guard isCurrentTrack, player.currentUnblockSourceID == .custom,
+              let pinned = player.pinnedSource, pinned.trackID == track.id else { return nil }
+        return pinned.pin
+    }
+
+    /// The served tier; a restored song that has not loaded yet still shows the badge's tier.
+    private var servedQuality: AudioQuality? {
+        if let served = player.servedQuality.flatMap(AudioQuality.init(rawValue:)) { return served }
+        if case .quality(let level)? = player.audioQualityBadgeState { return AudioQuality(rawValue: level) }
+        return nil
+    }
+
+    private var currentDescription: String {
+        guard isCurrentTrack else { return "" }
+        let quality = servedQuality.map { AudioQualityOption.unifiedTitle(quality: $0) } ?? String(localized: "未知音质")
+        if player.playsDownloadedCopy { return String(localized: "当前：已下载的文件 · \(quality)") }
+        if let pin = currentPin {
+            return String(localized: "当前：\(pin.sourceName) · \(CustomSourcePin.platformName(pin.platform)) · \(quality)")
+        }
+        if let source = player.currentUnblockSourceID {
+            return String(localized: "当前：\(source.displayName) · \(quality)")
+        }
+        return String(localized: "当前：第三方音源 · \(quality)")
+    }
+
+    private var isComparing: Bool { search.isSearching }
+
+    /// The highest tier on offer.
+    private var best: Best? {
+        guard !isComparing else { return nil }
+        let custom = search.best
+        switch custom {
+        case let c?: return .custom(c.pin, c.found.quality)
+        case nil: return nil
+        }
+    }
+
+    private var bestPin: CustomSourcePin? {
+        if case .custom(let pin, _)? = best { return pin }
+        return nil
+    }
+
+    private var bestDescription: String {
+        if isComparing { return String(localized: "正在查询自定义音源…") }
+        switch best {
+        case .custom(let pin, let quality)?:
+            return String(localized: "\(pin.sourceName) · \(CustomSourcePin.platformName(pin.platform)) · \(AudioQualityOption.unifiedTitle(quality: quality))")
+        case nil:
+            return String(localized: "没有可用的音源")
+        }
+    }
+
+    private func isPlaying(_ best: Best?) -> Bool {
+        switch best {
+        case .custom(let pin, _)?: return currentPin == pin
+        case nil: return false
+        }
+    }
+
+    // MARK: - Actions
+
+    private func reload() {
+        search.start()
+    }
+
+    private func apply(_ best: Best) {
+        switch best {
+        case .custom(let pin, _): choose(.custom(pin))
+        }
+    }
+
+    private func choose(_ choice: PlaybackSourceChoice) {
+        guard isCurrentTrack else { return }
+        switch choice {
+        case .custom(let pin):
+            break
+        case .official:
+            // 已不再展示官方音源选项；此分支保留仅为 switch exhaustive。
+            break
+        }
+        Task { await player.switchSource(to: choice) }
+    }
+}
