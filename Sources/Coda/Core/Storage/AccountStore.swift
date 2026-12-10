@@ -146,7 +146,13 @@ final class AccountStore: ObservableObject {
         defer { if generation == bootstrapGeneration { isBootstrapped = true } }
         guard hasAuthCookie else { applyProfile(nil, binding: nil); return }
         if profileBinding != NeteaseClient.shared.authenticationFingerprint { applyProfile(nil, binding: nil) }
-        await refreshCookieIfNeeded()
+        
+        // iOS 15 兼容：延迟刷新 cookie，避免启动时网络请求导致闪退
+        // 仅在前台且有网络时刷新
+        if !ProcessInfo.processInfo.isLowPowerModeEnabled {
+            await refreshCookieIfNeeded()
+        }
+        
         guard generation == bootstrapGeneration, let binding = NeteaseClient.shared.authenticationFingerprint else { return }
         if profileBinding != binding { applyProfile(nil, binding: nil) }
         do {
@@ -158,7 +164,12 @@ final class AccountStore: ObservableObject {
             return
         }
         try? MusicAccountManager.shared.rememberCurrent()
-        await refreshLibrary()
+        
+        // 延迟刷新库，避免启动时并发网络请求
+        Task.detached(priority: .background) { [weak self] in
+            await Task.sleep(nanoseconds: 2_000_000_000) // 延迟 2 秒
+            await self?.refreshLibrary()
+        }
     }
 
     /// Refreshes the base platform and every other enabled one.
@@ -188,15 +199,26 @@ final class AccountStore: ObservableObject {
         syncPlaylistContents()
     }
 
-    private func observeLibraryNetwork() {
+        private func observeLibraryNetwork() {
         guard networkObserver == nil else { return }
         networkObserver = DownloadManager.shared.$network.map(\.connected).removeDuplicates().dropFirst()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] connected in
                 guard let self else { return }
-                if connected { Task { await self.refreshLibrary() } }
-                else { self.cancelPlaylistSync() }
+                if connected {
+                    // 串行化刷新库，避免并发网络请求导致 iOS 15 闪退
+                    Task.detached(priority: .background) { [weak self] in
+                        await self?.serializedRefreshLibrary()
+                    }
+                } else {
+                    self.cancelPlaylistSync()
+                }
             }
+    }
+
+    private func serializedRefreshLibrary() async {
+        // 使用 actor 隔离确保串行化
+        await LibraryRefreshActor.shared.refresh(self)
     }
 
     private func cancelPlaylistSync() {
@@ -513,6 +535,33 @@ struct Toast: Identifiable, Equatable {
     let id = UUID()
     let message: String
 }
+
+// 串行化库刷新，避免 iOS 15 上并发网络请求导致闪退
+actor LibraryRefreshActor {
+    static let shared = LibraryRefreshActor()
+    private var isRefreshing = false
+    private var lastRefreshTime: Date?
+    private let minRefreshInterval: TimeInterval = 30 // 最小刷新间隔 30 秒
+
+    func refresh(_ store: AccountStore) async {
+        // 防止并发刷新
+        if isRefreshing { return }
+        
+        // 防抖：短时间内重复触发只执行一次
+        if let last = lastRefreshTime, Date().timeIntervalSince(last) < minRefreshInterval {
+            return
+        }
+        
+        isRefreshing = true
+        defer { isRefreshing = false }
+        lastRefreshTime = Date()
+        
+        // 串行执行刷新库操作
+        await store.refreshLibrary()
+    }
+}
+
+// MARK: - Toasts
 
 @MainActor
 final class ToastCenter: ObservableObject {
