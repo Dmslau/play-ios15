@@ -25,7 +25,7 @@ struct LibraryStackIcon: View {
     @MainActor private static let templateImage: CGImage = {
         let size = CGSize(width: renderSize, height: renderSize)
         if #available(iOS 16.0, *) {
-            let renderer = ImageRenderer(content: GlyphShape().fill(Color.black)
+            let renderer = ImageRenderer(content: GlyphShape().fill(Color.black, style: FillStyle(eoFill: true))
                 .frame(width: renderSize, height: renderSize))
             renderer.scale = renderScale
             if let image = renderer.cgImage { return image }
@@ -61,9 +61,10 @@ struct LibraryStackIcon: View {
 
     private struct GlyphShape: Shape {
         func path(in rect: CGRect) -> Path {
-            let stack = StackShape().path(in: rect).cgPath
-            let note = NoteShape().path(in: rect).cgPath
-            return Path(stack).subtracting(Path(note))
+            var path = Path()
+            path.addPath(StackShape().path(in: rect))
+            path.addPath(NoteShape().path(in: rect))
+            return path
         }
     }
 
@@ -153,7 +154,7 @@ extension LibraryStackIcon {
     @MainActor static let tabBarImage: UIImage = {
         let size = CGSize(width: 27, height: 27)
         if #available(iOS 16.0, *) {
-            let renderer = ImageRenderer(content: GlyphShape().fill(Color.black).frame(width: 27, height: 27))
+            let renderer = ImageRenderer(content: GlyphShape().fill(Color.black, style: FillStyle(eoFill: true)).frame(width: 27, height: 27))
             renderer.scale = 3
             return (renderer.uiImage ?? UIImage()).withRenderingMode(.alwaysTemplate)
         }
