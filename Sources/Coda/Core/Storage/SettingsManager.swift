@@ -183,7 +183,6 @@ final class SettingsManager: ObservableObject {
             didSet { UserDefaults.standard.set(autoHidePlaybackControls, forKey: Keys.autoHidePlaybackControls) }
         }
 
-        }
 
     @Published var enableAudioCache: Bool {
         didSet { UserDefaults.standard.set(enableAudioCache, forKey: Keys.enableAudioCache) }

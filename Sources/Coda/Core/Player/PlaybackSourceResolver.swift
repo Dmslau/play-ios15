@@ -125,7 +125,7 @@ enum PlaybackSourceResolver {
 
         // 全部走第三方音源，不再查询官方音源。
         let replacement = await UnblockResolver.resolve(
-            track, quality: SettingsManager.shared.autoPreferSourceTargetQuality,
+            track, quality: SettingsManager.shared.preferredPlaybackQuality,
             excluding: excluded, purpose: purpose)
         sourceLog.info("第三方音源解析完成 trackId=\(track.id) source=\(replacement.source?.id.rawValue ?? "nil") 尝试源数量=\(replacement.attemptedSources.count) 失败数量=\(replacement.failures.count)")
         for f in replacement.failures {
