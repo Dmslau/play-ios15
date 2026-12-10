@@ -272,6 +272,17 @@ struct ArtistSummary: Decodable, Hashable, Identifiable {
     let alias: [String]
     let followed: Bool
 
+    init(id: Int, name: String, picUrl: String?, albumSize: Int, musicSize: Int, briefDesc: String?, alias: [String], followed: Bool) {
+        self.id = id
+        self.name = name
+        self.picUrl = picUrl
+        self.albumSize = albumSize
+        self.musicSize = musicSize
+        self.briefDesc = briefDesc
+        self.alias = alias
+        self.followed = followed
+    }
+
     private enum CodingKeys: String, CodingKey {
         case id, name, picUrl, img1v1Url, cover, avatar, albumSize, musicSize, briefDesc, alias, followed
     }
