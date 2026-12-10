@@ -50,12 +50,10 @@ struct AlbumDetailView: View {
         let id = "album:\(albumID)"
         let isDownloaded = !downloads.downloadedSongs(in: id).isEmpty
         let showDownloaded = isDownloaded && (!downloads.network.connected || errorMessage != nil)
-        Group {
-            if showDownloaded {
-                AnyView(DownloadedMusicView(collectionID: id))
-            } else {
-                AnyView(onlineContent)
-            }
+        if showDownloaded {
+            AnyView(DownloadedMusicView(collectionID: id))
+        } else {
+            AnyView(onlineContent)
         }
         .panelRefresh(key: "album:\(albumID):\(account.libraryRevision):\(MusicProviderContext.shared.authenticationKey ?? "guest")") { force in
             if downloads.network.connected || !isDownloaded { await load(force: force) }
