@@ -93,7 +93,7 @@ private struct MixCloud {
         let palette = provider.palette
         let rendered = all.map { cloud in
             // iOS 15: ImageRenderer is iOS 16+, return nil
-            return nil
+            return nil as CGImage?
         }
         images[provider] = rendered
         return rendered
