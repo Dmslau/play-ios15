@@ -93,22 +93,9 @@ struct SettingsView: View {
                 }
             }
           #endif
-           #if os(iOS)
-          Section("第三方音源音质") {
-               Picker("", selection: $settings.autoPreferSourceTargetQuality) {
-                   Text("最低 (128k)").tag(AudioQuality.standard)
-                   Text("最高").tag(AudioQuality.jymaster)
-               }
-               .pickerStyle(.menu)
-               Text("第三方音源查询不稳定，音质选择不是百分百命中，以实际播放为准")
-                   .font(.caption)
-                   .foregroundStyle(.secondary)
-           }
-
            Section("界面行为") {
                Toggle("歌词页无操作3s后隐藏UI", isOn: $settings.autoHideLyricsUI)
            }
-           #endif
             #if os(macOS)
             Section("外观") {
                 Picker("主题", selection: $settings.appearance) {

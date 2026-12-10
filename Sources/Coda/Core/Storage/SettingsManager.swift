@@ -117,7 +117,6 @@ final class SettingsManager: ObservableObject {
         static let quality = "settings.audioQuality"
         static let highestQuality = "settings.alwaysHighestAudioQuality"
         static let autoHidePlaybackControls = "settings.autoHidePlaybackControls"
-        static let autoPreferSourceTargetQuality = "settings.autoPreferSourceTargetQuality"
         static let downloadQuality = "settings.downloadQuality"
         static let appearance = "settings.appearance"
         static let showTranslation = "settings.showLyricsTranslation"
@@ -184,11 +183,6 @@ final class SettingsManager: ObservableObject {
             didSet { UserDefaults.standard.set(autoHidePlaybackControls, forKey: Keys.autoHidePlaybackControls) }
         }
 
-        /// Target quality for auto-switching to third-party sources when
-        /// official source is trial-only (VIP-only track without subscription).
-        /// Lowest quality loads fastest; highest quality sounds best.
-        @Published var autoPreferSourceTargetQuality: AudioQuality {
-            didSet { UserDefaults.standard.set(autoPreferSourceTargetQuality.rawValue, forKey: Keys.autoPreferSourceTargetQuality) }
         }
 
     @Published var enableAudioCache: Bool {
@@ -372,8 +366,6 @@ final class SettingsManager: ObservableObject {
         downloadQuality = defaults.string(forKey: Keys.downloadQuality).flatMap(DownloadQuality.init) ?? .followPlayback
         enableAudioCache = defaults.object(forKey: Keys.enableAudioCache) as? Bool ?? true
         autoHidePlaybackControls = defaults.bool(forKey: Keys.autoHidePlaybackControls)
-        autoPreferSourceTargetQuality = defaults.string(forKey: Keys.autoPreferSourceTargetQuality).flatMap(AudioQuality.init) ?? .standard
-        autoPreferSourceTargetQuality = defaults.string(forKey: Keys.autoPreferSourceTargetQuality).flatMap(AudioQuality.init) ?? .standard
         // A size somebody chose stays chosen; the untouched default becomes automatic.
         audioCacheAutomatic = defaults.object(forKey: Keys.audioCacheAutomatic) as? Bool
             ?? (defaults.object(forKey: Keys.audioCacheSizeMB) as? Int).map { $0 == AudioCache.defaultMaximumSizeMB } ?? true
