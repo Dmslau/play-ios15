@@ -77,9 +77,9 @@ struct AlbumDetailView: View {
         let id = "album:\(albumID)"
         let isDownloaded = !downloads.downloadedSongs(in: id).isEmpty
         if isDownloaded && (!downloads.network.connected || errorMessage != nil) {
-            DownloadedMusicView(collectionID: id)
+            return DownloadedMusicView(collectionID: id)
         } else {
-            onlineContent
+            return onlineContent
         }
     }
 
