@@ -532,12 +532,12 @@ enum OfflineTransitionRenderer {
             // Tail-to-head: play out the end of the outgoing track, then start
             // the incoming one on the very next sample.
             let outDouble = try duration(of: outgoingURL)
-            let tail = min(options.preRoll, outDuration)
-            let outBuffer = try loadSegment(outgoingURL, from: outDuration - tail,
+            let tail = min(options.preRoll, outDouble)
+            let outBuffer = try loadSegment(outgoingURL, from: outDouble - tail,
                                             seconds: tail, format: format)
             let inBuffer = try loadSegment(incomingURL, from: 0,
                                            seconds: options.postRoll, format: format)
-            outgoingSource = outDuration - tail
+            outgoingSource = outDouble - tail
             mark()
             from.schedule(outBuffer)
             from.setFader(1)

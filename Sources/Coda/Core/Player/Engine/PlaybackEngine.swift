@@ -2681,7 +2681,7 @@ final class PlaybackEngine: @unchecked Sendable {
         // window would be measuring something other than the deck alone.
         let beforeStart = 0.01
         let beforeDouble = min(0.30, toSegment - 0.02 - beforeStart)
-        guard beforeDuration >= SeamOffsetMeter.minimumWindow else {
+        guard beforeDouble >= SeamOffsetMeter.minimumWindow else {
             noteSeamOffsetLocked("head", "unmeasured(short)")
             return nil
         }
@@ -2690,7 +2690,7 @@ final class PlaybackEngine: @unchecked Sendable {
         let deckOrigin = Self.hostLeadSeconds(from: context.deckSpliceHost, to: captureHost)
         let before = SeamOffsetWindow(
             captureStart: beforeStart,
-            duration: beforeDuration,
+            duration: beforeDouble,
             expectedSource: segment.spliceStart
                 + context.deckRate * (deckOrigin + beforeStart),
             sourceRate: context.deckRate)
@@ -2726,11 +2726,11 @@ final class PlaybackEngine: @unchecked Sendable {
         let toTail = Self.hostLeadSeconds(from: captureHost, to: tailHost)
         let beforeEnd = toTail - 0.15
         let beforeDouble = min(0.30, beforeEnd - 0.01)
-        guard beforeDuration >= SeamOffsetMeter.minimumWindow else {
+        guard beforeDouble >= SeamOffsetMeter.minimumWindow else {
             noteSeamOffsetLocked("tail", "unmeasured(short)")
             return nil
         }
-        let beforeStart = beforeEnd - beforeDuration
+        let beforeStart = beforeEnd - beforeDouble
         // Where the segment's own clock is at that point: it reaches
         // `handoffOutStart` exactly at `tailHost`.
         let beforeOffset = segment.handoffOutStart - (toTail - beforeStart)
@@ -2740,7 +2740,7 @@ final class PlaybackEngine: @unchecked Sendable {
         }
         let before = SeamOffsetWindow(
             captureStart: beforeStart,
-            duration: beforeDuration,
+            duration: beforeDouble,
             expectedSource: segment.incomingTime(at: beforeOffset),
             sourceRate: Self.mapSlope({ segment.incomingTime(at: $0) }, at: beforeOffset))
 
@@ -3763,7 +3763,7 @@ final class PlaybackEngine: @unchecked Sendable {
     /// Open a flush window around a re-schedule of a *sounding* deck.
     ///
     /// `player.stop()` only stops the source: timePitch → EQ → delay still
-    /// hold roughly `faderFlushDuration` of already-rendered audio from the
+    /// hold roughly `faderFlushDouble` of already-rendered audio from the
     /// old position, and they push it out at whatever the fader happens to be
     /// — which is how a manual seek used to leak ~200 ms of the pre-seek
     /// position. `player.volume` sits at the mixer *input*, downstream of the
@@ -3806,7 +3806,7 @@ final class PlaybackEngine: @unchecked Sendable {
             // Frames the player has emitted under the current schedule; the
             // chain has flushed once that exceeds its own depth.
             let played = livePositionLocked(state) - state.startOffset
-            guard played >= Self.faderFlushDuration else { continue }
+            guard played >= Self.faderFlushDouble else { continue }
             state.pendingFaderRestore = nil
             trace.record(.fader, state.traceDeck, .flushRestore,
                          Double(state.faderRequest), Double(target), played)

@@ -227,8 +227,8 @@ final class SplitColumnGeometryProbe: UIView {
             self.lastWindowSize = windowSize
             guard next != self.geometry?.layout else { return }
             let coordinator = split.transitionCoordinator
-            let nativeDouble = coordinator.map { $0.isAnimated ? $0.transitionDuration : animationDuration } ?? animationDuration
-            let duration = nativeDuration > 0 ? nativeDuration : 0.3
+            let nativeDouble = coordinator.map { $0.isAnimated ? $0.transitionDuration : animationDouble } ?? animationDouble
+            let duration = nativeDouble > 0 ? nativeDouble : 0.3
             let changesWidth = next.width != self.geometry?.layout.width
             if animatesSidebar, changesWidth {
                 self.transitionInFlight = true

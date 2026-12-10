@@ -328,14 +328,14 @@ final class ProgressiveLoader: NSObject, @unchecked Sendable {
         var byteOffset: Int64 = 0
         var decodedStart: TimeInterval = 0
         // Decode a short pre-roll for codecs such as MP3 with a bit reservoir.
-        if seconds > 0, packetDuration > 0 {
-            let packet = max(0, Int64(floor((seconds + primingSeconds) / packetDuration)) - 10)
+        if seconds > 0, packetDouble > 0 {
+            let packet = max(0, Int64(floor((seconds + primingSeconds) / packetDouble)) - 10)
             var flags = AudioFileStreamSeekFlags()
             var offset: Int64 = 0
             if packet > 0, AudioFileStreamSeek(streamID, packet, &offset, &flags) == noErr,
                !flags.contains(.offsetIsEstimated) {
                 byteOffset = offsetBase + offset
-                decodedStart = Double(packet) * packetDuration
+                decodedStart = Double(packet) * packetDouble
             }
         }
         // FLAC offsets are only ever estimated; the stream's own seek table

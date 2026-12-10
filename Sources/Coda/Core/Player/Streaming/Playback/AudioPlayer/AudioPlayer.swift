@@ -59,10 +59,10 @@ open class AudioPlayer {
 
         let entryDouble = entry.duration()
         let progress = self.progress
-        if entryDuration < progress, entryDuration > 0 {
+        if entryDouble < progress, entryDouble > 0 {
             return progress
         }
-        return entryDuration
+        return entryDouble
     }
 
     /// Duration derived from valid frame or packet counts, without bitrate estimates.

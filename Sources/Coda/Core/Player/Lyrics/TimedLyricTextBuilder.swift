@@ -98,10 +98,10 @@ enum TimedLyricTextBuilder {
 
             return characters.enumerated().map { entry in
                 let startTime = syllable.startTime
-                    + Double(entry.offset) * characterDuration
+                    + Double(entry.offset) * characterDouble
                 let endTime = entry.offset == characters.count - 1
                     ? max(syllable.endTime, startTime)
-                    : startTime + characterDuration
+                    : startTime + characterDouble
                 return TimedCharacter(
                     text: String(entry.element),
                     startTime: startTime,

@@ -72,8 +72,8 @@ struct NowPlayingArtworkSwipe<Content: View>: View {
             return
         }
         let outDouble = 0.18
-        withAnimation(.easeIn(duration: outDuration)) { offset = direction * travel }
-        DispatchQueue.main.asyncAfter(deadline: .now() + outDuration) {
+        withAnimation(.easeIn(duration: outDouble)) { offset = direction * travel }
+        DispatchQueue.main.asyncAfter(deadline: .now() + outDouble) {
             action()
             var jump = Transaction()
             jump.disablesAnimations = true

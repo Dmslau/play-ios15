@@ -1825,7 +1825,7 @@ final class KugouMusicAPI {
             }
             let nameOK = candidate.name == song.name
             let artistOK = Self.playbackArtistsMatch(song.artists, candidate.artists)
-            let durationOK = targetDuration <= 0 || abs(candidate.duration - targetDuration) < 12
+            let durationOK = targetDouble <= 0 || abs(candidate.duration - targetDouble) < 12
             return nameOK && artistOK && durationOK
         }
     }

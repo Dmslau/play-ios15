@@ -25,7 +25,7 @@ enum TransitionPlanner {
     /// in a modified copy to explore what a different calibration would have
     /// decided.
     struct Config: Sendable, Equatable {
-        var minTrackDuration: TimeInterval = 45
+        var minTrackDouble: TimeInterval = 45
         var bpmConfidenceThreshold: Double = 0.6
         var maxBPMDeltaRatio: Double = 0.08
         var maxRateDeviation: Double = 0.04
@@ -873,7 +873,7 @@ enum TransitionPlanner {
     // The shipped numbers, kept as the flat names the rest of the codebase and
     // the tests already read. Every one is `Config.standard`'s field, so there
     // is exactly one source of truth.
-    static let minTrackDouble = Config.standard.minTrackDuration
+    static let minTrackDouble = Config.standard.minTrackDouble
     static let bpmConfidenceThreshold = Config.standard.bpmConfidenceThreshold
     static let maxBPMDeltaRatio = Config.standard.maxBPMDeltaRatio
     static let maxRateDeviation = Config.standard.maxRateDeviation
@@ -933,16 +933,16 @@ enum TransitionPlanner {
     ) -> PlannedTransition {
         guard let outgoing, let incoming else {
             _ = note(&trace, .duration, "minDuration", false,
-                     nil, config.minTrackDuration,
+                     nil, config.minTrackDouble,
                      "one side has no analysis at all")
             return .plain(.gapless)
         }
         guard note(&trace, .duration, "minDuration",
-                   outgoing.duration >= config.minTrackDuration
-                       && incoming.duration >= config.minTrackDuration,
-                   Swift.min(outgoing.duration, incoming.duration), config.minTrackDuration,
+                   outgoing.duration >= config.minTrackDouble
+                       && incoming.duration >= config.minTrackDouble,
+                   Swift.min(outgoing.duration, incoming.duration), config.minTrackDouble,
                    String(format: "durations %.0f s / %.0f s against a %.0f s floor",
-                          outgoing.duration, incoming.duration, config.minTrackDuration))
+                          outgoing.duration, incoming.duration, config.minTrackDouble))
         else { return .plain(.gapless) }
 
         let s = signals(outgoing: outgoing, incoming: incoming, config: config)
@@ -2576,7 +2576,7 @@ enum TransitionPlanner {
                      + (vocalEntry.map { " (\($0))" } ?? ""))
 
         let beatDouble = 60.0 / targetBPM
-        func overlapDuration(bars: Int) -> TimeInterval { Double(bars) * 4 * beatDuration }
+        func overlapDuration(bars: Int) -> TimeInterval { Double(bars) * 4 * beatDouble }
         let overlapCeiling = min(
             config.maxOverlap,
             config.maxOverlapShare * min(outgoing.duration, incoming.duration))

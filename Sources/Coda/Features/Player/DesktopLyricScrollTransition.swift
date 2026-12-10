@@ -85,9 +85,9 @@ struct DesktopLyricScrollTransition {
         }
         guard let lastDelay = plan.map({ $0.2 }).max() else { return }
         let fullDouble = settling + lastDelay
-        duration = min(fullDuration, maximumDuration ?? fullDuration)
+        duration = min(fullDouble, maximumDuration ?? fullDouble)
         guard duration > 0 else { return }
-        let scale = duration / fullDuration
+        let scale = duration / fullDouble
         rows = Dictionary(uniqueKeysWithValues: plan.map { index, offset, delay in
             (index, Row(initialOffset: offset, delay: delay * scale, spring: spring,
                         settlingDuration: settling * scale, timeScale: 1 / scale, startedAt: date))

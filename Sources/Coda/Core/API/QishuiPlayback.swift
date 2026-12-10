@@ -272,7 +272,7 @@ extension QishuiMusicAPI {
         do {
             let body = try await webTrack(trackID)
             fullDouble = Self.integer(Self.number(Self.track(in: body)["duration"]))
-            web = .success(try await resolveStreams(body, fallbackDuration: fullDuration))
+            web = .success(try await resolveStreams(body, fallbackDuration: fullDouble))
         } catch { web = .failure(error) }
         try Task.checkCancellation()
         guard isCurrentSession(account) else { throw CancellationError() }
@@ -284,7 +284,7 @@ extension QishuiMusicAPI {
                     signed.cancel()
                 }
                 try Task.checkCancellation()
-                let streams = try await resolveStreams(body, fallbackDuration: fullDuration)
+                let streams = try await resolveStreams(body, fallbackDuration: fullDouble)
                 guard isCurrentSession(account) else { throw CancellationError() }
                 return streams + ((try? web.get()) ?? [])
             } catch {

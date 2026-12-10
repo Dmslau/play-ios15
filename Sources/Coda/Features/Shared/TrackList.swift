@@ -134,7 +134,7 @@ struct TrackRow: View {
     @ObservedObject private var downloadState: TrackDownloadState
 
     init(track: Track, index: Int, style: TrackRowStyle = .full, playability: TrackPlayability = .playable,
-         highlightsTopRanks: Bool = false, showsDuration: Bool = true, showsTrailingActions: Bool = true, showsLikeButton: Bool = true, showsAlbumSubtitle: Bool = false,
+         highlightsTopRanks: Bool = false, showsDouble: Bool = true, showsTrailingActions: Bool = true, showsLikeButton: Bool = true, showsAlbumSubtitle: Bool = false,
          chartRank: Int? = nil, previousChartRank: Int? = nil, chartGrowthRatio: Double? = nil,
          trailingText: String? = nil, removableFromPlaylistID: Int? = nil, onRemoved: (() -> Void)? = nil,
          onRecommendationReduced: ((Track) -> Void)? = nil, onDeleteFromCloud: ((Track) -> Void)? = nil, onPlay: @escaping () -> Void) {
@@ -146,7 +146,7 @@ struct TrackRow: View {
         self.index = index
         self.style = style
         self.showsTrailingActions = showsTrailingActions
-        self.showsDouble = showsDuration
+        self.showsDouble = showsDouble
         self.highlightsTopRanks = highlightsTopRanks
         self.showsLikeButton = showsLikeButton
         self.showsAlbumSubtitle = showsAlbumSubtitle
@@ -483,7 +483,7 @@ struct TrackRow: View {
                     }
                 }
                 .frame(width: Self.chartRankColumnWidth, alignment: .center)
-            } else if showsDuration {
+            } else if showsDouble {
                 // Keep duration text and its playback replacement on the same centerline.
                 ZStack(alignment: .center) {
                     Text(Formatters.duration(track.duration))

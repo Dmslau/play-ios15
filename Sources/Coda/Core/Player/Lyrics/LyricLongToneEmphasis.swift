@@ -85,7 +85,7 @@ enum LyricLongToneEmphasis {
         )
         let progress = (
             playbackTime - group.startTime - staggerDelay
-        ) / animationDuration
+        ) / animationDouble
 
         return State(
             isLongTone: true,
@@ -177,7 +177,7 @@ enum LyricLongToneEmphasis {
         emphasisAmount(
             duration: duration,
             threshold: threshold,
-            fullStrengthDuration: Metrics.fullExpansionDuration,
+            fullStrengthDouble: Metrics.fullExpansionDuration,
             minimumAmount: Metrics.minimumExpansionAmount,
             maximumAmount: Metrics.maximumExpansionAmount
         )
@@ -190,7 +190,7 @@ enum LyricLongToneEmphasis {
         emphasisAmount(
             duration: duration,
             threshold: threshold,
-            fullStrengthDuration: Metrics.fullGlowDuration,
+            fullStrengthDouble: Metrics.fullGlowDuration,
             minimumAmount: Metrics.minimumGlowAmount,
             maximumAmount: Metrics.maximumGlowAmount
         )
@@ -199,18 +199,18 @@ enum LyricLongToneEmphasis {
     private static func emphasisAmount(
         duration: TimeInterval,
         threshold: TimeInterval,
-        fullStrengthDuration: TimeInterval,
+        fullStrengthDouble: TimeInterval,
         minimumAmount: Double,
         maximumAmount: Double
     ) -> Double {
         let minimumDouble = max(threshold, 0)
         let fullStrengthDouble = max(
-            fullStrengthDuration,
-            minimumDuration + 0.001
+            fullStrengthDouble,
+            minimumDouble + 0.001
         )
         let progress = smootherStep(
-            (duration - minimumDuration)
-                / (fullStrengthDuration - minimumDuration)
+            (duration - minimumDouble)
+                / (fullStrengthDouble - minimumDouble)
         )
         return minimumAmount
             + (maximumAmount - minimumAmount)

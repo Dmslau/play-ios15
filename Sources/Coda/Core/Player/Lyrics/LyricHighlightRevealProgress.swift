@@ -28,7 +28,7 @@ enum LyricHighlightRevealProgress {
             duration: duration
         )
         let regularProgress = smootherStep(rawProgress)
-        guard duration > Metrics.attackDuration + finishDuration else {
+        guard duration > Metrics.attackDuration + finishDouble else {
             return regularProgress
         }
 
@@ -44,9 +44,9 @@ enum LyricHighlightRevealProgress {
         let attackProgress = smootherStep(
             elapsed / Metrics.attackDuration
         )
-        let releaseStartTime = timing.endTime - finishDuration
+        let releaseStartTime = timing.endTime - finishDouble
         let releaseProgress = smootherStep(
-            (playbackTime - releaseStartTime) / finishDuration
+            (playbackTime - releaseStartTime) / finishDouble
         )
         return unitProgress(
             Metrics.attackContribution * attackProgress

@@ -131,7 +131,7 @@ enum TimedLyricParser {
             return TimedLyricLine(
                 id: line.id,
                 time: line.time,
-                duration: inferredDuration,
+                duration: inferredDouble,
                 timingKind: line.timingKind,
                 text: line.text,
                 syllables: line.syllables,

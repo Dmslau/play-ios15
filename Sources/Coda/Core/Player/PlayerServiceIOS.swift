@@ -853,7 +853,7 @@ final class PlayerService: ObservableObject {
                 servedQuality = previousQuality
                 servedQishuiQualityOption = previousQishuiQualityOption
                 reportingBitrate = previousBitrate
-                duration = previousDuration
+                duration = previousDouble
                 NowPlayingManager.shared.updateMetadata(for: track, duration: duration)
                 isTrial = previousTrial
                 unblockSource = previousUnblock
@@ -919,8 +919,8 @@ final class PlayerService: ObservableObject {
               let seconds = engine.currentPlaybackTime, seconds.isFinite else { return }
         samplePlaybackReporting(position: seconds, advancing: isPlaying && engine.state == .playing && !isBuffering)
         updateLyricsCursor(at: seconds)
-        if let actualDouble = engine.playbackDuration(referenceDuration: currentTrack?.duration ?? duration), abs(actualDuration - duration) > 0.1 {
-            duration = actualDuration
+        if let actualDouble = engine.playbackDuration(referenceDuration: currentTrack?.duration ?? duration), abs(actualDouble - duration) > 0.1 {
+            duration = actualDouble
             if let track = currentTrack { NowPlayingManager.shared.updateMetadata(for: track, duration: duration) }
         }
         if abs(seconds - progress) > 0.45 {
