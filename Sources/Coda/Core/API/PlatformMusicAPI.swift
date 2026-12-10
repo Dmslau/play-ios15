@@ -1858,4 +1858,5 @@ extension PlatformMusicAPI {
         let ticket = MusicProviderContext.shared.ticket
         let items = try await BodianMusicAPI.shared.followedArtists()
         try MusicProviderContext.shared.check(ticket)
-        let result = try items.map { ite
+        return items
+    }
