@@ -47,16 +47,18 @@ struct AlbumDetailView: View {
     }
 
     var body: some View {
-        let showDownloaded = savedCollectionID != nil && (!downloads.network.connected || errorMessage != nil)
+        let id = "album:\(albumID)"
+        let isDownloaded = !downloads.downloadedSongs(in: id).isEmpty
+        let showDownloaded = isDownloaded && (!downloads.network.connected || errorMessage != nil)
         Group {
-            if showDownloaded, let id = savedCollectionID {
+            if showDownloaded {
                 AnyView(DownloadedMusicView(collectionID: id))
             } else {
                 AnyView(onlineContent)
             }
         }
         .panelRefresh(key: "album:\(albumID):\(account.libraryRevision):\(MusicProviderContext.shared.authenticationKey ?? "guest")") { force in
-            if downloads.network.connected || savedCollectionID == nil { await load(force: force) }
+            if downloads.network.connected || !isDownloaded { await load(force: force) }
         }
         .phoneCoverFlow(title: album?.name ?? "", tracks: displayedTracks, isLoading: isLoading && errorMessage == nil, cover: album?.picUrl, source: .album(albumID),
                         context: album.map { .album(id: albumID, name: $0.name) })
