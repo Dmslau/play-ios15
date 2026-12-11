@@ -133,7 +133,7 @@ struct PlaylistDetailView: View {
             defer { isDeleting = false }
             do {
                 try await NeteaseAPI.deletePlaylist(id: playlistID)
-                await account.refreshLibrary()
+                try await account.refreshLibrary()
                 ToastCenter.shared.show("歌单已删除")
                 if let onDeleted { onDeleted() } else { dismiss() }
             } catch { ToastCenter.shared.show("删除失败：\(error.localizedDescription)") }
@@ -381,7 +381,7 @@ struct PlaylistDetailView: View {
                 try await NeteaseAPI.subscribePlaylist(id: detail.id, subscribe: target)
                 guard binding == MusicProviderContext.shared.authenticationKey else { return }
                 model.detail?.subscribed = target
-                await account.refreshLibrary()
+                try await account.refreshLibrary()
             } catch {
                 guard binding == MusicProviderContext.shared.authenticationKey else { return }
                 ToastCenter.shared.show(error.localizedDescription)

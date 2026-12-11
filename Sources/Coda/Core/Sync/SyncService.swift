@@ -303,7 +303,7 @@ final class SyncService: ObservableObject {
             AccountStore.shared.authenticatedAccountID == login.accountID
         else { throw CancellationError() }
         await synchronizeNow(refreshing: [.login], publishing: [.login, .playback])
-        await AccountStore.shared.refreshLibrary()
+        try await AccountStore.shared.refreshLibrary()
         return AccountStore.shared.authenticatedAccountID == login.accountID
     }
 

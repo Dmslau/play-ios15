@@ -61,7 +61,7 @@ struct LibraryView: View {
             if isPhone { await account.refreshSublists(force: force) }
             return
         }
-        await account.refreshLibrary(force: force)
+        try? await account.refreshLibrary(force: force)
         if account.provider.supports(.collectionArtists) { await account.refreshSublists(force: force) }
     }
 

@@ -161,7 +161,7 @@ struct SidebarView: View {
         // Unlike .hidden, .never also applies when a mouse is connected.
         .scrollIndicators(.never)
 #endif
-        .panelRefresh(key: "sidebar-library") { await account.refreshLibrary(force: $0) }
+        .panelRefresh(key: "sidebar-library") { try? await account.refreshLibrary(force: $0) }
         .alert("新建歌单", isPresented: Binding(get: { newPlaylistProvider != nil },
                                              set: { if !$0 { newPlaylistProvider = nil } }),
                presenting: newPlaylistProvider) { provider in
@@ -178,7 +178,7 @@ struct SidebarView: View {
                         ToastCenter.shared.show(String(localized: "歌单已创建"))
                         // The current platform's lists live on the account; the others on the aggregate.
                         if provider == account.provider {
-                            await account.refreshLibrary(force: true)
+                            try await account.refreshLibrary(force: true)
                         } else {
                             await aggregateMode.refresh(force: true)
                         }
@@ -365,7 +365,7 @@ struct SidebarView: View {
                         do {
                             try await NeteaseAPI.deletePlaylist(id: playlist.id)
                             if selection == .playlist(playlist.id) { selection = .home }
-                            await account.refreshLibrary()
+                            try await account.refreshLibrary()
                         } catch { ToastCenter.shared.show("删除失败：\(error.localizedDescription)") }
                     }
                 }
@@ -374,7 +374,7 @@ struct SidebarView: View {
                     Task {
                         do {
                             try await NeteaseAPI.subscribePlaylist(id: playlist.id, subscribe: false)
-                            await account.refreshLibrary()
+                            try await account.refreshLibrary()
                         } catch { ToastCenter.shared.show("取消收藏失败：\(error.localizedDescription)") }
                     }
                 }
@@ -616,7 +616,7 @@ struct AccountDetailsView: View {
             }
             async let profile: Void = loadDetail(force: force)
             async let ranking: Void = loadRecords(force: force)
-            await account.refreshLibrary(force: force)
+            try? await account.refreshLibrary(force: force)
             await account.refreshSublists(force: force)
             _ = await (profile, ranking)
         }

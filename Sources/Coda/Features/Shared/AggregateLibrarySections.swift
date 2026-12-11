@@ -195,7 +195,7 @@ struct AggregateLibrarySections: View {
                 ToastCenter.shared.show(String(localized: "歌单已创建"))
                 // The current platform's lists live on the account; the others on the aggregate.
                 if provider == account.provider {
-                    await account.refreshLibrary(force: true)
+                    try await account.refreshLibrary(force: true)
                 } else {
                     await mode.refresh(force: true)
                 }

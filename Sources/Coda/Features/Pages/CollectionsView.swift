@@ -424,7 +424,7 @@ struct LibrarySectionView: View {
         isLoading = true
         defer { isLoading = false }
         switch section {
-        case .createdPlaylists, .subscribedPlaylists: await account.refreshLibrary(force: force)
+        case .createdPlaylists, .subscribedPlaylists: try? await account.refreshLibrary(force: force)
         case .albums, .artists: await account.refreshSublists(force: force)
         }
     }

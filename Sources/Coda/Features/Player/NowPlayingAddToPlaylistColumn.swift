@@ -270,10 +270,10 @@ struct AddToPlaylistContent: View {
                 try await NeteaseAPI.playlistTracks(op: "add", playlistID: id, trackIDs: [track.id])
                 ToastCenter.shared.show("已收藏到「\(name)」")
                 onClose()
-                await account.refreshLibrary()
+                try await account.refreshLibrary()
             } catch {
                 ToastCenter.shared.show("收藏失败：\(error.localizedDescription)")
-                await account.refreshLibrary()
+                try await account.refreshLibrary()
             }
         }
     }
