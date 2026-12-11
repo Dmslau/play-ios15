@@ -179,6 +179,20 @@ struct SettingsView: View {
         .sheet(isPresented: $showsLogExport) {
             if let url = logExportURL {
                 LogExportSheet(url: url)
+            } else {
+                VStack(spacing: 16) {
+                    Image(systemName: "doc.on.doc")
+                        .font(.system(size: 40))
+                        .foregroundStyle(.secondary)
+                    Text("暂无可导出的日志")
+                        .font(.headline)
+                        .foregroundStyle(.secondary)
+                    Text("请先产生一些应用日志（如联网播放、登录等），再点击导出。")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding()
             }
         }
         #endif
