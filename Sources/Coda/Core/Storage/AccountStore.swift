@@ -139,7 +139,7 @@ final class AccountStore: ObservableObject {
 
     /// Called at launch and after login succeeds.
     func bootstrap() async {
-        Self.log.notice("bootstrap start provider=\(provider.rawValue, privacy: .public) loggedIn=\(isLoggedIn, privacy: .public)")
+        Self.log.notice("bootstrap start provider=\(self.provider.rawValue, privacy: .public) loggedIn=\(self.isLoggedIn, privacy: .public)")
         observeLibraryNetwork()
         // Adopting another base account bootstraps that one instead.
         if await AggregateMode.shared.adoptBase() {
@@ -184,14 +184,14 @@ final class AccountStore: ObservableObject {
         // 延迟刷新库，避免启动时并发网络请求
         Self.log.notice("bootstrap scheduling delayed library refresh")
         Task.detached(priority: .background) { [weak self] in
-            await Task.sleep(nanoseconds: 2_000_000_000) // 延迟 2 秒
+            try? await Task.sleep(nanoseconds: 2_000_000_000) // 延迟 2 秒
             try? await self?.refreshLibrary()
         }
     }
 
     /// Refreshes the base platform and every other enabled one.
     func refreshLibrary(force: Bool = true) async throws {
-        Self.log.notice("refreshLibrary start force=\(force, privacy: .public) provider=\(provider.rawValue, privacy: .public)")
+        Self.log.notice("refreshLibrary start force=\(force, privacy: .public) provider=\(self.provider.rawValue, privacy: .public)")
         // iOS 15 兼容：串行化各平台的库刷新，避免并发网络请求导致闪退
         try await AggregateMode.shared.refresh(force: force)
         try await refreshActiveLibrary(force: force)
@@ -585,7 +585,7 @@ actor LibraryRefreshActor {
         
         // 防抖：短时间内重复触发只执行一次
         if let last = lastRefreshTime, Date().timeIntervalSince(last) < minRefreshInterval {
-            Self.log.notice("refresh skipped: debounced (interval \(minRefreshInterval)s)")
+            Self.log.notice("refresh skipped: debounced (interval \(self.minRefreshInterval)s)")
             return
         }
         

@@ -387,7 +387,7 @@ final class NeteaseClient: @unchecked Sendable {
                 throw NeteaseAPIError.http(http.statusCode)
             }
             return data
-        } catch is CancellationError {
+        } catch let error as CancellationError {
             throw error
         } catch let error as URLError {
             Self.log.error("✗ \(method) \(url, privacy: .public) URLError \(error.code.rawValue, privacy: .public): \(error.localizedDescription, privacy: .public)")
