@@ -363,23 +363,39 @@ final class NeteaseClient: @unchecked Sendable {
         // finishing while it is in flight does not make its answer stale.
         let anonymous = authentication.binding == nil
         guard anonymous || isCurrent(authentication) else { throw CancellationError() }
-        let (data, response) = try await session.data(for: request)
-        guard anonymous || isCurrent(authentication) else { throw CancellationError() }
-        guard let http = response as? HTTPURLResponse else { throw NeteaseAPIError.http(-1) }
-        let refreshSucceeded = ["/weapi/login/token/refresh", "/eapi/login/token/refresh"].contains(request.url?.path ?? "")
-            && (200..<300).contains(http.statusCode)
-            && (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["code"] as? Int == 200
-        if absorbResponseCookies,
-           !absorbSetCookies(from: http, url: request.url!, epoch: authentication.epoch, preservingSession: refreshSucceeded) {
-            // A reply from before a token renewal still belongs to this login,
-            // but its older Set-Cookie must not roll back the renewed credentials.
-            guard isCurrent(authentication) else { throw CancellationError() }
+        let url = request.url?.path ?? request.url?.absoluteString ?? "?"
+        let method = request.httpMethod ?? "?"
+        let start = Date()
+        Self.log.notice("→ \(method) \(url, privacy: .public) anonymous=\(anonymous, privacy: .public)")
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard anonymous || isCurrent(authentication) else { throw CancellationError() }
+            guard let http = response as? HTTPURLResponse else { throw NeteaseAPIError.http(-1) }
+            let elapsed = Date().timeIntervalSince(start)
+            Self.log.notice("← \(method) \(url, privacy: .public) HTTP \(http.statusCode) \(String(format: "%.0fms", elapsed * 1000), privacy: .public)")
+            let refreshSucceeded = ["/weapi/login/token/refresh", "/eapi/login/token/refresh"].contains(request.url?.path ?? "")
+                && (200..<300).contains(http.statusCode)
+                && (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["code"] as? Int == 200
+            if absorbResponseCookies,
+               !absorbSetCookies(from: http, url: request.url!, epoch: authentication.epoch, preservingSession: refreshSucceeded) {
+                // A reply from before a token renewal still belongs to this login,
+                // but its older Set-Cookie must not roll back the renewed credentials.
+                guard isCurrent(authentication) else { throw CancellationError() }
+            }
+            guard (200..<300).contains(http.statusCode) else {
+                Self.log.error("✗ \(method) \(url, privacy: .public) HTTP \(http.statusCode) \(String(format: "%.0fms", elapsed * 1000), privacy: .public)")
+                throw NeteaseAPIError.http(http.statusCode)
+            }
+            return data
+        } catch is CancellationError {
+            throw error
+        } catch let error as URLError {
+            Self.log.error("✗ \(method) \(url, privacy: .public) URLError \(error.code.rawValue, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            throw error
+        } catch {
+            Self.log.error("✗ \(method) \(url, privacy: .public) error: \(String(describing: error), privacy: .public)")
+            throw error
         }
-        guard (200..<300).contains(http.statusCode) else {
-            Self.log.error("HTTP \(http.statusCode) for \(request.url?.path ?? "?")")
-            throw NeteaseAPIError.http(http.statusCode)
-        }
-        return data
     }
 
     /// NOS transfer uses a file stream, without sending the account cookie jar.

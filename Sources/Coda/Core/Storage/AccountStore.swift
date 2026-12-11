@@ -1,10 +1,12 @@
 import Combine
 import Foundation
+import os.log
 
 /// Login state and the user's library: profile, liked track IDs, playlists.
 @MainActor
 final class AccountStore: ObservableObject {
     static let shared = AccountStore()
+    private static let log = Logger(subsystem: "wow.caicai.coda", category: "account-store")
 
     @Published private(set) var provider = MusicProviderContext.shared.current
     @Published private(set) var sessionRevision = UUID()
@@ -137,35 +139,50 @@ final class AccountStore: ObservableObject {
 
     /// Called at launch and after login succeeds.
     func bootstrap() async {
+        Self.log.notice("bootstrap start provider=\(provider.rawValue, privacy: .public) loggedIn=\(isLoggedIn, privacy: .public)")
         observeLibraryNetwork()
         // Adopting another base account bootstraps that one instead.
-        if await AggregateMode.shared.adoptBase() { return }
+        if await AggregateMode.shared.adoptBase() {
+            Self.log.notice("bootstrap adoptBase returned, skipping")
+            return
+        }
         if provider != .netease { await bootstrapPlatform(); return }
         bootstrapGeneration += 1
         let generation = bootstrapGeneration
         defer { if generation == bootstrapGeneration { isBootstrapped = true } }
-        guard hasAuthCookie else { applyProfile(nil, binding: nil); return }
+        guard hasAuthCookie else {
+            Self.log.notice("bootstrap no auth cookie, applying nil profile")
+            applyProfile(nil, binding: nil)
+            return
+        }
         if profileBinding != NeteaseClient.shared.authenticationFingerprint { applyProfile(nil, binding: nil) }
         
         // iOS 15 兼容：延迟刷新 cookie，避免启动时网络请求导致闪退
         // 仅在前台且有网络时刷新
         if !ProcessInfo.processInfo.isLowPowerModeEnabled {
+            Self.log.notice("bootstrap refreshing cookie if needed")
             await refreshCookieIfNeeded()
         }
         
-        guard generation == bootstrapGeneration, let binding = NeteaseClient.shared.authenticationFingerprint else { return }
+        guard generation == bootstrapGeneration, let binding = NeteaseClient.shared.authenticationFingerprint else {
+            Self.log.notice("bootstrap no fingerprint after cookie refresh, stopping")
+            return
+        }
         if profileBinding != binding { applyProfile(nil, binding: nil) }
         do {
+            Self.log.notice("bootstrap fetching user account")
             let fetched = try await NeteaseAPI.userAccount()
             guard generation == bootstrapGeneration, binding == NeteaseClient.shared.authenticationFingerprint else { return }
             applyProfile(fetched, binding: binding)
             saveSnapshot()
         } catch {
+            Self.log.error("bootstrap userAccount failed: \(String(describing: error), privacy: .public)")
             return
         }
         try? MusicAccountManager.shared.rememberCurrent()
         
         // 延迟刷新库，避免启动时并发网络请求
+        Self.log.notice("bootstrap scheduling delayed library refresh")
         Task.detached(priority: .background) { [weak self] in
             await Task.sleep(nanoseconds: 2_000_000_000) // 延迟 2 秒
             try? await self?.refreshLibrary()
@@ -174,37 +191,50 @@ final class AccountStore: ObservableObject {
 
     /// Refreshes the base platform and every other enabled one.
     func refreshLibrary(force: Bool = true) async throws {
-        async let others: Void = AggregateMode.shared.refresh(force: force)
+        Self.log.notice("refreshLibrary start force=\(force, privacy: .public) provider=\(provider.rawValue, privacy: .public)")
+        // iOS 15 兼容：串行化各平台的库刷新，避免并发网络请求导致闪退
+        try await AggregateMode.shared.refresh(force: force)
         try await refreshActiveLibrary(force: force)
-        await others
+        Self.log.notice("refreshLibrary complete")
     }
 
     private func refreshActiveLibrary(force: Bool) async throws {
         if provider != .netease { await refreshPlatformLibrary(force: force); return }
-        guard let uid = authenticatedAccountID else { return }
+        guard let uid = authenticatedAccountID else {
+            Self.log.notice("refreshActiveLibrary no authenticated account ID, skipping")
+            return
+        }
         let authentication = NeteaseClient.shared.authenticationFingerprint
         let mutation = mutationRevision
-        guard let ticket = libraryRefresh.begin(key: "\(uid):\(authentication ?? "")", lifetime: 300, force: force) else { return }
+        guard let ticket = libraryRefresh.begin(key: "\(uid):\(authentication ?? "")", lifetime: 300, force: force) else {
+            Self.log.notice("refreshActiveLibrary gate rejected, skipping")
+            return
+        }
         var success = false
         defer { libraryRefresh.finish(ticket, success: success) }
-        async let playlists = try? NeteaseAPI.userPlaylists(uid: uid)
-        async let liked = try? NeteaseAPI.likedTrackIDs(uid: uid)
-        let (fetchedPlaylists, fetchedLiked) = await (playlists, liked)
+        Self.log.notice("refreshActiveLibrary fetching playlists uid=\(uid, privacy: .public)")
+        let fetchedPlaylists = try? await NeteaseAPI.userPlaylists(uid: uid)
+        guard libraryRefresh.accepts(ticket), mutation == mutationRevision, authenticatedAccountID == uid,
+              authentication == NeteaseClient.shared.authenticationFingerprint else { return }
+        Self.log.notice("refreshActiveLibrary fetching liked tracks uid=\(uid, privacy: .public)")
+        let fetchedLiked = try? await NeteaseAPI.likedTrackIDs(uid: uid)
         guard libraryRefresh.accepts(ticket), mutation == mutationRevision, authenticatedAccountID == uid,
               authentication == NeteaseClient.shared.authenticationFingerprint else { return }
         userPlaylists = fetchedPlaylists ?? userPlaylists
         if let ids = fetchedLiked, pendingLikes == 0 { likedTrackIDs = Set(ids) }
         success = fetchedPlaylists != nil && fetchedLiked != nil && pendingLikes == 0
+        Self.log.notice("refreshActiveLibrary done playlists=\(fetchedPlaylists?.count ?? 0, privacy: .public) liked=\(fetchedLiked?.count ?? 0, privacy: .public) success=\(success, privacy: .public)")
         saveSnapshot()
         syncPlaylistContents()
     }
 
-        private func observeLibraryNetwork() {
+    private func observeLibraryNetwork() {
         guard networkObserver == nil else { return }
         networkObserver = DownloadManager.shared.$network.map(\.connected).removeDuplicates().dropFirst()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] connected in
                 guard let self else { return }
+                Self.log.notice("network changed connected=\(connected, privacy: .public)")
                 if connected {
                     // 串行化刷新库，避免并发网络请求导致 iOS 15 闪退
                     Task.detached(priority: .background) { [weak self] in
@@ -218,7 +248,9 @@ final class AccountStore: ObservableObject {
 
     private func serializedRefreshLibrary() async {
         // 使用 actor 隔离确保串行化
+        Self.log.notice("serializedRefreshLibrary start")
         await LibraryRefreshActor.shared.refresh(self)
+        Self.log.notice("serializedRefreshLibrary complete")
     }
 
     private func cancelPlaylistSync() {
@@ -539,25 +571,36 @@ struct Toast: Identifiable, Equatable {
 // 串行化库刷新，避免 iOS 15 上并发网络请求导致闪退
 actor LibraryRefreshActor {
     static let shared = LibraryRefreshActor()
+    private static let log = Logger(subsystem: "wow.caicai.coda", category: "library-refresh-actor")
     private var isRefreshing = false
     private var lastRefreshTime: Date?
     private let minRefreshInterval: TimeInterval = 30 // 最小刷新间隔 30 秒
 
     func refresh(_ store: AccountStore) async {
         // 防止并发刷新
-        if isRefreshing { return }
-        
-        // 防抖：短时间内重复触发只执行一次
-        if let last = lastRefreshTime, Date().timeIntervalSince(last) < minRefreshInterval {
+        if isRefreshing {
+            Self.log.notice("refresh skipped: already refreshing")
             return
         }
         
+        // 防抖：短时间内重复触发只执行一次
+        if let last = lastRefreshTime, Date().timeIntervalSince(last) < minRefreshInterval {
+            Self.log.notice("refresh skipped: debounced (interval \(minRefreshInterval)s)")
+            return
+        }
+        
+        Self.log.notice("refresh start")
         isRefreshing = true
         defer { isRefreshing = false }
         lastRefreshTime = Date()
         
         // 串行执行刷新库操作
-        try? await store.refreshLibrary()
+        do {
+            try await store.refreshLibrary()
+        } catch {
+            Self.log.error("refreshLibrary failed: \(String(describing: error), privacy: .public)")
+        }
+        Self.log.notice("refresh complete")
     }
 }
 
