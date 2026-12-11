@@ -110,6 +110,9 @@ enum NeteaseCDNHost {
         let twinFailed = isFresh(hosts[twinHost], now: now)
         hostsLock.unlock()
         log.notice("CDN host \(host, privacy: .public) unreachable\(twinFailed ? ", twin too" : ", switching to its twin", privacy: .public)")
+        Task { @MainActor in
+            await CodaLogCollector.shared.notice("audio-source", "CDN host \(host) unreachable\(twinFailed ? ", twin too" : ", switching to its twin")")
+        }
         return twinFailed ? nil : twin
     }
 
@@ -119,6 +122,9 @@ enum NeteaseCDNHost {
         hostsLock.lock()
         hosts[host] = HostState(failedAt: nil, answeredAt: now)
         hostsLock.unlock()
+        Task { @MainActor in
+            await CodaLogCollector.shared.notice("audio-source", "CDN host \(host) reachable again")
+        }
     }
 
     /// `url`, or its twin when `url`'s host failed recently and the twin has

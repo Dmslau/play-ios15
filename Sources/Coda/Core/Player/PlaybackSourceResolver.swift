@@ -112,6 +112,7 @@ enum PlaybackSourceResolver {
                 id: track.id, quality: settings.preferredPlaybackQuality,
                 alwaysHighest: settings.alwaysHighestAudioQuality))
         } catch {
+            CodaLogCollector.shared.error("playback-source-resolver", "官方音源解析失败 trackId=\(track.id) name=\(track.name) error=\(String(describing: error))")
             return Official(error: error)
         }
     }
@@ -122,23 +123,28 @@ enum PlaybackSourceResolver {
                         excluding excluded: Set<AudioSourceID> = [],
                         purpose: UnblockResolver.Purpose = .playback) async -> Resolution {
         sourceLog.info("音源解析开始 trackId=\(track.id) name=\(track.name) provider=\(track.provider.rawValue) purpose=\(String(describing: purpose))")
+        CodaLogCollector.shared.notice("playback-source-resolver", "音源解析开始 trackId=\(track.id) name=\(track.name) provider=\(track.provider.rawValue)")
 
         // 全部走第三方音源，不再查询官方音源。
         let replacement = await UnblockResolver.resolve(
             track, quality: SettingsManager.shared.preferredPlaybackQuality,
             excluding: excluded, purpose: purpose)
         sourceLog.info("第三方音源解析完成 trackId=\(track.id) source=\(replacement.source?.id.rawValue ?? "nil") 尝试源数量=\(replacement.attemptedSources.count) 失败数量=\(replacement.failures.count)")
+        CodaLogCollector.shared.notice("playback-source-resolver", "第三方音源解析完成 trackId=\(track.id) source=\(replacement.source?.id.rawValue ?? "nil") 尝试源数量=\(replacement.attemptedSources.count) 失败数量=\(replacement.failures.count)")
         for f in replacement.failures {
             sourceLog.warning("第三方音源失败 trackId=\(track.id) 源=\(f.source.rawValue) 原因=\(f.reason)")
+            CodaLogCollector.shared.warning("playback-source-resolver", "第三方音源失败 trackId=\(track.id) 源=\(f.source.rawValue) 原因=\(f.reason)")
         }
         var failure = PlaybackFailure(platform: platformName(track), official: nil)
         failure.sources = replacement.failures
         if let source = replacement.source {
             sourceLog.info("音源解析使用第三方音源 trackId=\(track.id) 源=\(source.id.rawValue) 质量=\(source.quality?.rawValue ?? "nil")")
+            CodaLogCollector.shared.notice("playback-source-resolver", "音源解析使用第三方音源 trackId=\(track.id) 源=\(source.id.rawValue) 质量=\(source.quality?.rawValue ?? "nil")")
             return Resolution(url: source.url, unblock: source,
                               attemptedSources: replacement.attemptedSources, failure: failure)
         }
         sourceLog.error("第三方音源均不可用，无可用音源 trackId=\(track.id)")
+        CodaLogCollector.shared.error("playback-source-resolver", "第三方音源均不可用，无可用音源 trackId=\(track.id)")
         return Resolution(url: nil, data: nil,
                           attemptedSources: replacement.attemptedSources, failure: failure)
     }

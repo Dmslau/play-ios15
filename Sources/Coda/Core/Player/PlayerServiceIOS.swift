@@ -469,6 +469,7 @@ final class PlayerService: ObservableObject {
     func play(tracks: [Track], source: PlaySource, startAt track: Track? = nil,
               context: PlayContext? = nil) {
         guard !tracks.isEmpty else { return }
+        CodaLogCollector.shared.notice("playback", "→ play(tracks:) count=\(tracks.count) source=\(source) startAt=\(track?.id ?? "nil")")
         tracks.forEach { PlatformMusicAPI.shared.restore($0) }
         if let context { recordRecent(context) }
         isFMMode = false
@@ -1217,6 +1218,7 @@ final class PlayerService: ObservableObject {
     private func startPlaying(_ track: Track,
                               localLease: OfflinePlaybackLease? = nil, resumeAt: TimeInterval = 0,
                               followsPlatformOrder: Bool = true) {
+        CodaLogCollector.shared.notice("playback", "startPlaying trackId=\(track.id) name=\(track.name) provider=\(track.provider.rawValue) duration=\(track.duration) resumeAt=\(resumeAt)")
         fmLoadID = nil
         cancelQishuiFeedLoad()
         qishuiFeedDrained = false
@@ -1311,6 +1313,7 @@ final class PlayerService: ObservableObject {
                                 localLease: OfflinePlaybackLease? = nil,
                                 skipsLocalCopies: Bool = false,
                                 resumeAt: TimeInterval = 0) async {
+        CodaLogCollector.shared.notice("playback", "resolveAndLoad trackId=\(track.id) generation=\(generation) skipsLocalCopies=\(skipsLocalCopies) resumeAt=\(resumeAt)")
         let settings = SettingsManager.shared
         // Resolve the real highest tier before choosing a local cache key. A
         // lower-tier prefetch must never silently override "always highest".
@@ -1439,6 +1442,7 @@ final class PlayerService: ObservableObject {
        let resolution = await PlaybackSourceResolver.resolve(track, official: official, excluding: attemptedUnblockSources)
            guard generation == resolveGeneration, !requiresActivePlayback || isPlaying else { return nil }
            attemptedUnblockSources.formUnion(resolution.attemptedSources)
+            CodaLogCollector.shared.notice("playback", "openResolvedSource trackId=\(track.id) retry=\(retryCount) source=\(resolution.source?.id.rawValue ?? "nil") failures=\(resolution.failures.count)")
             guard let unblocked = resolution.unblock else {
                 // 第三方全部失败，重试全部重新查询
                 retryCount += 1
@@ -1655,6 +1659,7 @@ final class PlayerService: ObservableObject {
             // Leave the delegate stack before replacing/discarding its player.
             Task { @MainActor in
                 guard let self, generation == self.resolveGeneration, installationID == self.engineInstallationID else { return }
+                CodaLogCollector.shared.error("playback", "engine.onFailure trackId=\(track.id) generation=\(generation) error=\(String(describing: error))")
                 // A quality replacement owns its rollback. It must not trigger
                 // the ordinary failure path that may advance to another song.
                 guard !self.isReplacingQualityStream, self.openingUnblockGeneration != generation else { return }
@@ -1673,6 +1678,7 @@ final class PlayerService: ObservableObject {
         let length = durationMS.map { TimeInterval($0) / 1000 } ?? duration
         let initialPosition = max(0, length > 0.1 ? min(resumeAt, length - 0.1) : resumeAt)
         zzTrace("install start=\(initialPosition) resumeAt=\(resumeAt) file=\(asset.url.isFileURL) ext=\(asset.url.pathExtension)")
+        CodaLogCollector.shared.notice("playback", "installResolvedAsset trackId=\(track.id) url=\(asset.url) isFileURL=\(asset.url.isFileURL) extendedBuffer=\(extendedBuffer)")
         let extendedBuffer = !asset.url.isFileURL
             && ["lossless", "hires", "jyeffect", "sky", "jymaster"].contains(servedQuality ?? "")
         let loaded = await engine.load(asset.url, identifier: track.id, startAt: initialPosition,

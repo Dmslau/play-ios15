@@ -168,6 +168,7 @@ public final class CustomSourceStore: ObservableObject {
     /// Imports a script file; an existing source with the same name is replaced.
     @discardableResult
     func importScript(_ data: Data, fileName: String, sourceURL: String? = nil) async throws -> CustomSource {
+        CodaLogCollector.shared.notice("custom-source", "importScript fileName=\(fileName) dataBytes=\(data.count) sourceURL=\(sourceURL ?? "nil")")
         guard !data.isEmpty else { throw ImportError.empty }
         guard data.count <= Self.maximumScriptSize else { throw ImportError.tooLarge }
         guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .utf16) else {
@@ -266,6 +267,7 @@ public final class CustomSourceStore: ObservableObject {
 
     func importOnline(_ address: String) async throws -> CustomSource {
         guard let url = URL(string: address.trimmingCharacters(in: .whitespacesAndNewlines)),
+            CodaLogCollector.shared.notice("custom-source", "importOnline address=\(address)")
               ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { throw ImportError.invalidURL }
         var request = URLRequest(url: url, timeoutInterval: 20)
         request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
@@ -295,6 +297,7 @@ return try await importScript(data, fileName: url.lastPathComponent, sourceURL: 
     // MARK: - Editing
 
     func setEnabled(_ id: String, _ enabled: Bool) {
+        CodaLogCollector.shared.notice("custom-source", "setEnabled id=\(id) enabled=\(enabled)")
         guard let index = sources.firstIndex(where: { $0.id == id }) else { return }
         sources[index].isEnabled = enabled
         if !enabled { unload(id) }
@@ -308,6 +311,7 @@ return try await importScript(data, fileName: url.lastPathComponent, sourceURL: 
     }
 
     func remove(_ id: String) {
+        CodaLogCollector.shared.notice("custom-source", "remove id=\(id)")
         unload(id)
         sources.removeAll { $0.id == id }
         statuses[id] = nil
@@ -316,6 +320,7 @@ return try await importScript(data, fileName: url.lastPathComponent, sourceURL: 
     }
 
     func reload(_ id: String) async {
+        CodaLogCollector.shared.notice("custom-source", "reload id=\(id)")
         unload(id)
         _ = try? await capabilities(of: id)
     }

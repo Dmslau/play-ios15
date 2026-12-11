@@ -67,36 +67,48 @@ struct AudioSourceClient {
         operation: String
     ) async throws -> Data {
         let startedAt = Date()
+        let url = request.url
+        await CodaLogCollector.shared.notice("audio-source", "→ \(operation) source=\(source.rawValue) url=\(url?.absoluteString ?? "")")
         do {
             let (data, response) = try await session.data(for: request)
             guard let httpResponse = response as? HTTPURLResponse else {
-                logFailure(source: source, operation: operation, url: request.url, detail: "non-http", startedAt: startedAt)
+                let detail = "non-http response"
+                await CodaLogCollector.shared.error("audio-source", "✗ \(operation) source=\(source.rawValue) url=\(url?.absoluteString ?? "") \(detail)")
+                logFailure(source: source, operation: operation, url: url, detail: detail, startedAt: startedAt)
                 throw AudioSourceError.invalidResponse
             }
             guard (200..<300).contains(httpResponse.statusCode) else {
+                let detail = "status=\(httpResponse.statusCode)"
+                await CodaLogCollector.shared.error("audio-source", "✗ \(operation) source=\(source.rawValue) url=\(url?.absoluteString ?? "") HTTP \(httpResponse.statusCode)")
                 logFailure(
                     source: source,
                     operation: operation,
-                    url: request.url,
-                    detail: "status=\(httpResponse.statusCode)",
+                    url: url,
+                    detail: detail,
                     startedAt: startedAt
                 )
                 throw AudioSourceError.httpStatus(httpResponse.statusCode)
             }
+            let elapsedMS = Int(Date().timeIntervalSince(startedAt) * 1_000)
+            await CodaLogCollector.shared.notice("audio-source", "← \(operation) source=\(source.rawValue) url=\(url?.absoluteString ?? "") HTTP \(httpResponse.statusCode) \(elapsedMS)ms bytes=\(data.count)")
             return data
         } catch let error as AudioSourceError {
             throw error
         } catch let error as URLError {
+            let detail = "url-error=\(error.code.rawValue)"
+            await CodaLogCollector.shared.error("audio-source", "✗ \(operation) source=\(source.rawValue) url=\(url?.absoluteString ?? "") URLError \(error.code.rawValue): \(error.localizedDescription)")
             logFailure(
                 source: source,
                 operation: operation,
-                url: request.url,
-                detail: "url-error=\(error.code.rawValue)",
+                url: url,
+                detail: detail,
                 startedAt: startedAt
             )
             throw AudioSourceError.transport(error.code)
         } catch {
-            logFailure(source: source, operation: operation, url: request.url, detail: "unexpected", startedAt: startedAt)
+            let detail = "unexpected"
+            await CodaLogCollector.shared.error("audio-source", "✗ \(operation) source=\(source.rawValue) url=\(url?.absoluteString ?? "") error=\(String(describing: error))")
+            logFailure(source: source, operation: operation, url: url, detail: detail, startedAt: startedAt)
             throw error
         }
     }
