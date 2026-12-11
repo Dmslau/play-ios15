@@ -525,7 +525,11 @@ struct CustomSourcesPresenter: ViewModifier {
             .alert("删除音源？", isPresented: Binding(get: { presentation.pendingDeletion != nil },
                                                  set: { if !$0 { presentation.pendingDeletion = nil } }),
                    presenting: presentation.pendingDeletion) { source in
-                Button("删除", role: .destructive) { CustomSourceStore.shared.remove(source.id) }
+                Button("删除", role: .destructive) { 
+                   withAnimation { 
+                       CustomSourceStore.shared.remove(source.id) 
+                   } 
+               }
                 Button("取消", role: .cancel) {}
             } message: { source in
                 Text("将删除「\(source.name)」，之后需要重新导入才能使用。")
