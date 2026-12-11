@@ -1442,7 +1442,7 @@ final class PlayerService: ObservableObject {
        let resolution = await PlaybackSourceResolver.resolve(track, official: official, excluding: attemptedUnblockSources)
            guard generation == resolveGeneration, !requiresActivePlayback || isPlaying else { return nil }
            attemptedUnblockSources.formUnion(resolution.attemptedSources)
-            CodaLogCollector.shared.notice("playback", "openResolvedSource trackId=\(track.id) retry=\(retryCount) source=\(resolution.unblock?.id.rawValue ?? "nil") failures=\(resolution.failures.count)")
+            CodaLogCollector.shared.notice("playback", "openResolvedSource trackId=\(track.id) retry=\(retryCount) source=\(resolution.unblock?.id.rawValue ?? "nil") failures=\(resolution.failure.sources.count)")
             guard let unblocked = resolution.unblock else {
                 // 第三方全部失败，重试全部重新查询
                 retryCount += 1
