@@ -367,14 +367,14 @@ final class NeteaseClient: @unchecked Sendable {
         let method = request.httpMethod ?? "?"
         let start = Date()
         let category = "api"
-        CodaLogCollector.shared.notice(category, "→ \(method) \(url) anonymous=\(anonymous)")
+        await CodaLogCollector.shared.notice(category, "→ \(method) \(url) anonymous=\(anonymous)")
         do {
             let (data, response) = try await session.data(for: request)
             guard anonymous || isCurrent(authentication) else { throw CancellationError() }
             guard let http = response as? HTTPURLResponse else { throw NeteaseAPIError.http(-1) }
             let elapsed = Date().timeIntervalSince(start)
             let statusLine = "← \(method) \(url) HTTP \(http.statusCode) \(String(format: "%.0fms", elapsed * 1000))"
-            CodaLogCollector.shared.notice(category, statusLine)
+            await CodaLogCollector.shared.notice(category, statusLine)
             Self.log.notice("← \(method) \(url, privacy: .public) HTTP \(http.statusCode) \(String(format: "%.0fms", elapsed * 1000), privacy: .public)")
             let refreshSucceeded = ["/weapi/login/token/refresh", "/eapi/login/token/refresh"].contains(request.url?.path ?? "")
                 && (200..<300).contains(http.statusCode)
@@ -387,7 +387,7 @@ final class NeteaseClient: @unchecked Sendable {
             }
             guard (200..<300).contains(http.statusCode) else {
                 let errLine = "✗ \(method) \(url) HTTP \(http.statusCode) \(String(format: "%.0fms", elapsed * 1000))"
-                CodaLogCollector.shared.error(category, errLine)
+                await CodaLogCollector.shared.error(category, errLine)
                 Self.log.error("✗ \(method) \(url, privacy: .public) HTTP \(http.statusCode) \(String(format: "%.0fms", elapsed * 1000), privacy: .public)")
                 throw NeteaseAPIError.http(http.statusCode)
             }
@@ -396,12 +396,12 @@ final class NeteaseClient: @unchecked Sendable {
             throw error
         } catch let error as URLError {
             let errLine = "✗ \(method) \(url) URLError \(error.code.rawValue): \(error.localizedDescription)"
-            CodaLogCollector.shared.error(category, errLine)
+            await CodaLogCollector.shared.error(category, errLine)
             Self.log.error("✗ \(method) \(url, privacy: .public) URLError \(error.code.rawValue, privacy: .public): \(error.localizedDescription, privacy: .public)")
             throw error
         } catch {
             let errLine = "✗ \(method) \(url) error: \(String(describing: error))"
-            CodaLogCollector.shared.error(category, errLine)
+            await CodaLogCollector.shared.error(category, errLine)
             Self.log.error("✗ \(method) \(url, privacy: .public) error: \(String(describing: error), privacy: .public)")
             throw error
         }
