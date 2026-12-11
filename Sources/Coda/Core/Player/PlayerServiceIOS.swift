@@ -469,7 +469,7 @@ final class PlayerService: ObservableObject {
     func play(tracks: [Track], source: PlaySource, startAt track: Track? = nil,
               context: PlayContext? = nil) {
         guard !tracks.isEmpty else { return }
-        CodaLogCollector.shared.notice("playback", "→ play(tracks:) count=\(tracks.count) source=\(source) startAt=\(track?.id ?? "nil")")
+        CodaLogCollector.shared.notice("playback", "→ play(tracks:) count=\(tracks.count) source=\(source) startAt=\(track.map { "\($0.id)" } ?? "nil")")
         tracks.forEach { PlatformMusicAPI.shared.restore($0) }
         if let context { recordRecent(context) }
         isFMMode = false
@@ -1442,7 +1442,7 @@ final class PlayerService: ObservableObject {
        let resolution = await PlaybackSourceResolver.resolve(track, official: official, excluding: attemptedUnblockSources)
            guard generation == resolveGeneration, !requiresActivePlayback || isPlaying else { return nil }
            attemptedUnblockSources.formUnion(resolution.attemptedSources)
-            CodaLogCollector.shared.notice("playback", "openResolvedSource trackId=\(track.id) retry=\(retryCount) source=\(resolution.source?.id.rawValue ?? "nil") failures=\(resolution.failures.count)")
+            CodaLogCollector.shared.notice("playback", "openResolvedSource trackId=\(track.id) retry=\(retryCount) source=\(resolution.unblock?.id.rawValue ?? "nil") failures=\(resolution.failures.count)")
             guard let unblocked = resolution.unblock else {
                 // 第三方全部失败，重试全部重新查询
                 retryCount += 1
@@ -1678,9 +1678,9 @@ final class PlayerService: ObservableObject {
         let length = durationMS.map { TimeInterval($0) / 1000 } ?? duration
         let initialPosition = max(0, length > 0.1 ? min(resumeAt, length - 0.1) : resumeAt)
         zzTrace("install start=\(initialPosition) resumeAt=\(resumeAt) file=\(asset.url.isFileURL) ext=\(asset.url.pathExtension)")
-        CodaLogCollector.shared.notice("playback", "installResolvedAsset trackId=\(track.id) url=\(asset.url) isFileURL=\(asset.url.isFileURL) extendedBuffer=\(extendedBuffer)")
         let extendedBuffer = !asset.url.isFileURL
             && ["lossless", "hires", "jyeffect", "sky", "jymaster"].contains(servedQuality ?? "")
+        CodaLogCollector.shared.notice("playback", "installResolvedAsset trackId=\(track.id) url=\(asset.url) isFileURL=\(asset.url.isFileURL) extendedBuffer=\(extendedBuffer)")
         let loaded = await engine.load(asset.url, identifier: track.id, startAt: initialPosition,
                                        autoplay: isPlaying, bufferDuration: extendedBuffer ? 45 : 30)
         guard generation == resolveGeneration, installationID == engineInstallationID else { return .superseded }
