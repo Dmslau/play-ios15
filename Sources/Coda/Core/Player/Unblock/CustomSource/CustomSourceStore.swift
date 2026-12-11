@@ -266,8 +266,8 @@ public final class CustomSourceStore: ObservableObject {
     }
 
     func importOnline(_ address: String) async throws -> CustomSource {
+        CodaLogCollector.shared.notice("custom-source", "importOnline address=\(address)")
         guard let url = URL(string: address.trimmingCharacters(in: .whitespacesAndNewlines)),
-            CodaLogCollector.shared.notice("custom-source", "importOnline address=\(address)")
               ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { throw ImportError.invalidURL }
         var request = URLRequest(url: url, timeoutInterval: 20)
         request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
