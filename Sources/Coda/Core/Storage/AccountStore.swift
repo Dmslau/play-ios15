@@ -140,10 +140,12 @@ final class AccountStore: ObservableObject {
     /// Called at launch and after login succeeds.
     func bootstrap() async {
         Self.log.notice("bootstrap start provider=\(self.provider.rawValue, privacy: .public) loggedIn=\(self.isLoggedIn, privacy: .public)")
+        CodaLogCollector.shared.notice("account-store", "bootstrap start provider=\(self.provider.rawValue) loggedIn=\(self.isLoggedIn)")
         observeLibraryNetwork()
         // Adopting another base account bootstraps that one instead.
         if await AggregateMode.shared.adoptBase() {
             Self.log.notice("bootstrap adoptBase returned, skipping")
+            CodaLogCollector.shared.notice("account-store", "bootstrap adoptBase returned, skipping")
             return
         }
         if provider != .netease { await bootstrapPlatform(); return }
@@ -152,6 +154,7 @@ final class AccountStore: ObservableObject {
         defer { if generation == bootstrapGeneration { isBootstrapped = true } }
         guard hasAuthCookie else {
             Self.log.notice("bootstrap no auth cookie, applying nil profile")
+            CodaLogCollector.shared.notice("account-store", "bootstrap no auth cookie, applying nil profile")
             applyProfile(nil, binding: nil)
             return
         }
@@ -161,22 +164,26 @@ final class AccountStore: ObservableObject {
         // 仅在前台且有网络时刷新
         if !ProcessInfo.processInfo.isLowPowerModeEnabled {
             Self.log.notice("bootstrap refreshing cookie if needed")
+            CodaLogCollector.shared.notice("account-store", "bootstrap refreshing cookie if needed")
             await refreshCookieIfNeeded()
         }
         
         guard generation == bootstrapGeneration, let binding = NeteaseClient.shared.authenticationFingerprint else {
             Self.log.notice("bootstrap no fingerprint after cookie refresh, stopping")
+            CodaLogCollector.shared.notice("account-store", "bootstrap no fingerprint after cookie refresh, stopping")
             return
         }
         if profileBinding != binding { applyProfile(nil, binding: nil) }
         do {
             Self.log.notice("bootstrap fetching user account")
+            CodaLogCollector.shared.notice("account-store", "bootstrap fetching user account")
             let fetched = try await NeteaseAPI.userAccount()
             guard generation == bootstrapGeneration, binding == NeteaseClient.shared.authenticationFingerprint else { return }
             applyProfile(fetched, binding: binding)
             saveSnapshot()
         } catch {
             Self.log.error("bootstrap userAccount failed: \(String(describing: error), privacy: .public)")
+            CodaLogCollector.shared.error("account-store", "bootstrap userAccount failed: \(String(describing: error))")
             return
         }
         try? MusicAccountManager.shared.rememberCurrent()
@@ -192,31 +199,37 @@ final class AccountStore: ObservableObject {
     /// Refreshes the base platform and every other enabled one.
     func refreshLibrary(force: Bool = true) async throws {
         Self.log.notice("refreshLibrary start force=\(force, privacy: .public) provider=\(self.provider.rawValue, privacy: .public)")
+        CodaLogCollector.shared.notice("account-store", "refreshLibrary start force=\(force) provider=\(self.provider.rawValue)")
         // iOS 15 兼容：串行化各平台的库刷新，避免并发网络请求导致闪退
         try await AggregateMode.shared.refresh(force: force)
         try await refreshActiveLibrary(force: force)
         Self.log.notice("refreshLibrary complete")
+        CodaLogCollector.shared.notice("account-store", "refreshLibrary complete")
     }
 
     private func refreshActiveLibrary(force: Bool) async throws {
         if provider != .netease { await refreshPlatformLibrary(force: force); return }
         guard let uid = authenticatedAccountID else {
             Self.log.notice("refreshActiveLibrary no authenticated account ID, skipping")
+            CodaLogCollector.shared.notice("account-store", "refreshActiveLibrary no authenticated account ID, skipping")
             return
         }
         let authentication = NeteaseClient.shared.authenticationFingerprint
         let mutation = mutationRevision
         guard let ticket = libraryRefresh.begin(key: "\(uid):\(authentication ?? "")", lifetime: 300, force: force) else {
             Self.log.notice("refreshActiveLibrary gate rejected, skipping")
+            CodaLogCollector.shared.notice("account-store", "refreshActiveLibrary gate rejected, skipping")
             return
         }
         var success = false
         defer { libraryRefresh.finish(ticket, success: success) }
         Self.log.notice("refreshActiveLibrary fetching playlists uid=\(uid, privacy: .public)")
+        CodaLogCollector.shared.notice("account-store", "refreshActiveLibrary fetching playlists uid=\(uid)")
         let fetchedPlaylists = try? await NeteaseAPI.userPlaylists(uid: uid)
         guard libraryRefresh.accepts(ticket), mutation == mutationRevision, authenticatedAccountID == uid,
               authentication == NeteaseClient.shared.authenticationFingerprint else { return }
         Self.log.notice("refreshActiveLibrary fetching liked tracks uid=\(uid, privacy: .public)")
+        CodaLogCollector.shared.notice("account-store", "refreshActiveLibrary fetching liked tracks uid=\(uid)")
         let fetchedLiked = try? await NeteaseAPI.likedTrackIDs(uid: uid)
         guard libraryRefresh.accepts(ticket), mutation == mutationRevision, authenticatedAccountID == uid,
               authentication == NeteaseClient.shared.authenticationFingerprint else { return }
@@ -224,6 +237,7 @@ final class AccountStore: ObservableObject {
         if let ids = fetchedLiked, pendingLikes == 0 { likedTrackIDs = Set(ids) }
         success = fetchedPlaylists != nil && fetchedLiked != nil && pendingLikes == 0
         Self.log.notice("refreshActiveLibrary done playlists=\(fetchedPlaylists?.count ?? 0, privacy: .public) liked=\(fetchedLiked?.count ?? 0, privacy: .public) success=\(success, privacy: .public)")
+        CodaLogCollector.shared.notice("account-store", "refreshActiveLibrary done playlists=\(fetchedPlaylists?.count ?? 0) liked=\(fetchedLiked?.count ?? 0) success=\(success)")
         saveSnapshot()
         syncPlaylistContents()
     }

@@ -206,6 +206,18 @@ struct CustomSourcesSection: View {
                 actionLabel("从链接导入", systemImage: "link.badge.plus")
             }
             .modifier(AccountActionStyle())
+            .alert("从链接导入", isPresented: $presentation.showsLinkPrompt) {
+                TextField("https://", text: $presentation.link)
+                    #if os(iOS)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                    .autocorrectionDisabled()
+                Button("导入") { presentation.importLink(presentation.link) }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("输入音源脚本的下载地址")
+            }
 
            Button { presentation.importFromClipboard() } label: {
                 actionLabel("从剪贴板导入音源", systemImage: "square.and.arrow.down")
@@ -504,31 +516,6 @@ struct CustomSourcesPresenter: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .alert("从链接导入", isPresented: $presentation.showsLinkPrompt) {
-                TextField("https://", text: $presentation.link)
-                    #if os(iOS)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    #endif
-                    .autocorrectionDisabled()
-                Button("导入") { presentation.importLink(presentation.link) }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("输入音源脚本的下载地址")
-            }
-            
-            .alert("从 GitHub 仓库导入", isPresented: $presentation.showsRepoPrompt) {
-                TextField("https://github.com/owner/repo", text: $presentation.repoLink)
-                    #if os(iOS)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    #endif
-                    .autocorrectionDisabled()
-                Button("导入") { presentation.importGitHubRepo(presentation.repoLink) }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("输入 GitHub 音源仓库链接，更新时会把仓库里全部 .js 音源文件导入")
-            }
             .alert("导入失败", isPresented: Binding(get: { presentation.importError != nil },
                                                 set: { if !$0 { presentation.importError = nil } })) {
                 Button("好", role: .cancel) { presentation.importError = nil }

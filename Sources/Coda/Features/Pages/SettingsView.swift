@@ -11,6 +11,9 @@ struct SettingsView: View {
    @StateObject private var fileImporter = FilePicker()
     @State private var showsDisclaimer = false
     @StateObject private var customSourcesPresentation = CustomSourcesPresentation()
+    /// 诊断日志导出状态
+    @State private var showsLogExport = false
+    @State private var logExportURL: URL?
     #if os(iOS)
     /// Edit mode for the whole Form; only the custom-source section turns it on, to reorder.
     @State private var editMode: EditMode = .inactive
@@ -96,7 +99,31 @@ struct SettingsView: View {
            Section("界面行为") {
                Toggle("歌词页无操作3s后隐藏UI", isOn: $settings.autoHideLyricsUI)
            }
-            #if os(macOS)
+            #if os(iOS)
+            Section("诊断") {
+                Button {
+                    logExportURL = CodaLogCollector.shared.export()
+                    showsLogExport = true
+                } label: {
+                    Label("导出诊断日志", systemImage: "square.and.arrow.up")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .modifier(AccountActionStyle())
+                .disabled(CodaLogCollector.shared.entries.isEmpty)
+
+                Button(role: .destructive) {
+                    CodaLogCollector.shared.clear()
+                } label: {
+                    Label("清空诊断日志", systemImage: "trash")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .modifier(AccountActionStyle())
+                .disabled(CodaLogCollector.shared.entries.isEmpty)
+            }
+            #endif
+             #if os(macOS)
             Section("外观") {
                 Picker("主题", selection: $settings.appearance) {
                     ForEach(AppAppearance.allCases) { appearance in
@@ -148,6 +175,13 @@ struct SettingsView: View {
         .storageSpaceHost(model: storageModel, pendingDeletion: $pendingStorageDeletion,
                           automaticLimitMB: $automaticCacheLimitMB)
         .sheet(isPresented: $showsDisclaimer) { DisclaimerView() }
+        #if os(iOS)
+        .sheet(isPresented: $showsLogExport) {
+            if let url = logExportURL {
+                LogExportSheet(url: url)
+            }
+        }
+        #endif
     }
 }
 
@@ -187,6 +221,18 @@ private struct GitHubRepoSubscriptionSection: View {
             }
             .modifier(AccountActionStyle())
             .disabled(presentation.isImporting)
+            .alert("从 GitHub 仓库导入", isPresented: $presentation.showsRepoPrompt) {
+                TextField("https://github.com/owner/repo", text: $presentation.repoLink)
+                    #if os(iOS)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                    .autocorrectionDisabled()
+                Button("导入") { presentation.importGitHubRepo(presentation.repoLink) }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("输入 GitHub 音源仓库链接，更新时会把仓库里全部 .js 音源文件导入")
+            }
 
             Button {
                 _ = Task {
